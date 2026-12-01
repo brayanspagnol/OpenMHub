@@ -2,7 +2,7 @@
 pkgname=openmhub
 pkgver=0.3.2
 pkgrel=1
-pkgdesc='Unofficial configurator for MCHOSE mice and keyboards (battery, DPI, lighting, macros)'
+pkgdesc='Unofficial configurator for MCHOSE mice, keyboards and headsets (battery, DPI, lighting, macros, headset EQ)'
 arch=('any')
 url='https://github.com/brayanspagnol/OpenMHub'
 license=('MIT')

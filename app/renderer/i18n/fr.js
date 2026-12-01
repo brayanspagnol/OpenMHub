@@ -87,7 +87,7 @@ export default {
   'set.openTester': 'Ouvrir le test',
   'set.debug': 'Mode débogage',
   'set.debugDesc': 'Afficher les réponses HID brutes sur la page du périphérique.',
-  'set.aboutDesc': 'Configurateur open source pour souris et claviers MCHOSE sous Linux.',
+  'set.aboutDesc': 'Configurateur open source pour souris, claviers et casques MCHOSE sous Linux.',
   'set.unofficial': 'Projet non officiel',
   'set.unofficialDesc': 'Ni affilié à MCHOSE, ni sponsorisé ou approuvé par MCHOSE. MCHOSE et M HUB sont des marques de leurs propriétaires respectifs. Les photos des périphériques sont téléchargées depuis le site de MCHOSE la première fois, puis mises en cache sur cet ordinateur.',
   'set.firmware': 'Mises à jour du firmware',

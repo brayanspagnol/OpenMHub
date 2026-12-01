@@ -87,7 +87,7 @@ export default {
   'set.openTester': 'Abrir prueba',
   'set.debug': 'Modo de depuración',
   'set.debugDesc': 'Mostrar las respuestas HID sin procesar en la página del dispositivo.',
-  'set.aboutDesc': 'Configurador de código abierto para mouses y teclados MCHOSE en Linux.',
+  'set.aboutDesc': 'Configurador de código abierto para mouses, teclados y auriculares MCHOSE en Linux.',
   'set.unofficial': 'Proyecto no oficial',
   'set.unofficialDesc': 'No está afiliado, patrocinado ni respaldado por MCHOSE. MCHOSE y M HUB son marcas comerciales de sus respectivos propietarios. Las fotos de los dispositivos se descargan del sitio web de MCHOSE la primera vez y se guardan en caché en esta computadora.',
   'set.firmware': 'Actualizaciones de firmware',

@@ -6,7 +6,7 @@ version: ${VERSION}
 arch: ${ARCH}
 platform: linux
 maintainer: Brayan Spagnol <brayanspagnol@users.noreply.github.com>
-description: Unofficial configurator for MCHOSE mice and keyboards (battery, DPI, lighting, macros)
+description: Unofficial configurator for MCHOSE mice, keyboards and headsets (battery, DPI, lighting, macros, headset EQ)
 homepage: https://github.com/brayanspagnol/OpenMHub
 license: MIT
 section: utils

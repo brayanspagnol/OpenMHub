@@ -8,7 +8,7 @@ pkgname=mhub-linux
 # Versão lida de app/package.json.
 pkgver=$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$_root/app/package.json" | head -n1 | tr - _)
 pkgrel=1
-pkgdesc='OpenMHub: unofficial Linux configurator for MCHOSE mice and keyboards'
+pkgdesc='OpenMHub: unofficial Linux configurator for MCHOSE mice, keyboards and headsets'
 arch=('any')
 license=('MIT')
 depends=('electron42')

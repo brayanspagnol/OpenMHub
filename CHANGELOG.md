@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 ### Added
 
 - Headset support, not yet tested on hardware: battery, charging, firmware and the onboard EQ preset for the V9, V9 PRO, G9 PRO, S9 PRO, X9, V9 TURBO and V9 TURBO+, plus auto power-off, prompt tone volume and factory reset on the V9 TURBO models. The udev rule now also covers the 291d dongle shared by several headsets.
@@ -20,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - The README uses the English names of the installer and tray buttons.
+- The README is shorter; running from source, adding a device and making a release moved to `docs/DEVELOPMENT.md`.
 
 ### Fixed
 
@@ -83,7 +86,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.2.0...v0.3.0
