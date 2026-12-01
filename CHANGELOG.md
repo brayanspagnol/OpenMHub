@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-01
+
 ### Added
 
 - Updates from inside the app: OpenMHub looks for a new release on GitHub when it opens (at most once a day), shows a dot on the settings button, a notice on the home screen and one tray notification per version. When it was installed with `OpenMHub-Installer.run`, "Update now" downloads the new installer, checks it against the SHA-256 that GitHub publishes for the release, runs it and reopens the app on the new version. Installs from `.deb`, `.rpm`, pacman or the source code get the command to run instead.
@@ -130,7 +132,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.1...v0.3.2
