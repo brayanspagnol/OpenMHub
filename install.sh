@@ -337,5 +337,10 @@ case ":$PATH:" in
   *) [ "$machine" = 1 ] || echo "$(L "Aviso: $bin não está no PATH; o atalho do menu funciona mesmo assim." "Note: $bin is not in PATH; the menu shortcut works anyway." "Aviso: $bin no está en el PATH; el acceso directo del menú funciona igualmente." "Remarque : $bin n’est pas dans le PATH ; le raccourci du menu fonctionne quand même.")" ;;
 esac
 # Estava aberto antes da atualização: volta escondido na bandeja, já na versão nova.
-[ "$was_running" = 1 ] && setsid "$launcher" --hidden >/dev/null 2>&1 < /dev/null &
+if [ "$was_running" = 1 ]; then
+  # Atualização pedida pela janela do app (MHUB_UPDATE_SHOW): volta com a janela à vista; senão, na bandeja.
+  if [ -n "${MHUB_UPDATE_SHOW:-}" ]; then setsid "$launcher" >/dev/null 2>&1 < /dev/null &
+  else setsid "$launcher" --hidden >/dev/null 2>&1 < /dev/null &
+  fi
+fi
 step done ok "$(L 'Pronto. Abra "OpenMHub" no menu de aplicativos ou rode: mhub-linux' 'Done. Open "OpenMHub" from the applications menu or run: mhub-linux' 'Listo. Abre “OpenMHub” desde el menú de aplicaciones o ejecuta: mhub-linux' 'Terminé. Ouvrez « OpenMHub » depuis le menu des applications ou lancez : mhub-linux')"

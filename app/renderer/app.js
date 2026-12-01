@@ -7,6 +7,7 @@ import { audioRefs } from './views/headset-audio.js';
 import { profilesSidebar, bindProfilesSidebar } from './views/profiles.js';
 import { overviewPane, bindOverview } from './views/overview.js';
 import { testerPage, bindTester, TESTER_ICON } from './views/tester.js';
+import { settingsPage, bindSettings, morph } from './views/settings.js';
 import { t, lang, langPref, resolveLang } from './i18n.js';
 
 // Módulos opcionais: se ainda não existirem, o app segue com as ilustrações e sem as abas do teclado.
@@ -33,13 +34,18 @@ const state = {
   homeView: store.get('homeView', 'grid'),
   ui: new Map(),         // id do aparelho -> estado da interface (aba de teclas, DPI em edição...)
   prefs: null,           // preferências do processo principal (bandeja, notificações, autostart)
+  update: null,          // estado da atualização (app/updater.js)
 };
 
 /* ---------- Tema e barra de título ---------- */
+// state.theme: 'light' | 'dark' | 'system' (segue o claro/escuro da área de trabalho).
+const darkMq = matchMedia('(prefers-color-scheme: dark)');
+const themeNow = () => (state.theme === 'system' ? (darkMq.matches ? 'dark' : 'light') : state.theme);
 function applyTheme() {
-  document.documentElement.setAttribute('theme-mode', state.theme);
-  $('#btn-theme').innerHTML = icon(state.theme === 'dark' ? 'sun' : 'moon');
+  document.documentElement.setAttribute('theme-mode', themeNow());
+  $('#btn-theme').innerHTML = icon(themeNow() === 'dark' ? 'sun' : 'moon');
 }
+darkMq.addEventListener('change', () => { if (state.theme === 'system') applyTheme(); });
 $('#btn-refresh').innerHTML = icon('refresh');
 $('#btn-settings').innerHTML = icon('gear');
 $('#btn-refresh').title = t('tb.refresh');
@@ -50,11 +56,15 @@ for (const b of document.querySelectorAll('[data-win]')) {
   b.title = t('tb.' + b.dataset.win);
   b.onclick = () => window.mhub?.win(b.dataset.win);
 }
-// Troca de tema com círculo que se expande a partir do botão.
-$('#btn-theme').onclick = (e) => {
-  const flip = () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; store.set('theme', state.theme); applyTheme(); };
-  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return flip();
-  const r = e.currentTarget.getBoundingClientRect();
+// Troca de tema com círculo que se expande a partir do botão que pediu a troca.
+function setTheme(choice, from) {
+  const prev = state.theme, before = themeNow();
+  state.theme = choice;
+  const changes = themeNow() !== before; // ex.: Sistema com a área de trabalho clara e o app já claro
+  state.theme = prev;
+  const flip = () => { state.theme = choice; store.set('theme', choice); applyTheme(); render(true); };
+  if (!changes || !from || !document.startViewTransition || reduceMotion) return flip();
+  const r = from.getBoundingClientRect();
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   document.startViewTransition(flip).ready.then(() => {
@@ -63,7 +73,8 @@ $('#btn-theme').onclick = (e) => {
       { duration: 520, easing: 'cubic-bezier(.22, 1, .36, 1)', pseudoElement: '::view-transition-new(root)' },
     );
   });
-};
+}
+$('#btn-theme').onclick = (e) => setTheme(themeNow() === 'dark' ? 'light' : 'dark', e.currentTarget);
 $('#btn-settings').onclick = () => go('settings');
 $('#btn-refresh').onclick = async (e) => {
   const b = e.currentTarget; b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin');
@@ -210,9 +221,16 @@ function renderFor(drv, big, st = {}, id = null) {
 
 /* ---------- Telas ---------- */
 let testerCleanup = null;
+const screenOf = (s) => (s.view === 'device' ? `device|${s.current}` : s.view);
+// Troca de tela: a antiga sai para um lado e a nova entra do outro (voltar ao início inverte o sentido).
+// Trocar de aba dentro da mesma tela não passa por aqui.
 function go(view, extra = {}) {
-  Object.assign(state, { view }, extra);
-  render(true);
+  const apply = () => { Object.assign(state, { view }, extra); render(true); };
+  if (screenOf(state) === screenOf({ ...state, view, ...extra }) || reduceMotion || !document.startViewTransition) return apply();
+  const root = document.documentElement;
+  root.classList.add('vt-nav');
+  root.classList.toggle('vt-back', view === 'home');
+  document.startViewTransition(apply).finished.finally(() => root.classList.remove('vt-nav', 'vt-back'));
 }
 
 function renderTitle() {
@@ -233,7 +251,8 @@ function renderHome() {
   let cards;
   if (!devs.length && !state.scanned) {
     // Primeira busca ainda em andamento: nada de "não encontrado" piscando na abertura.
-    cards = `<div class="empty searching"><div class="spinner"></div><h3>${t('home.searching')}</h3></div>`;
+    const skel = '<div class="dcard skel-card" aria-hidden="true"><div class="render"><span class="skel skel-img"></span></div><div class="dcard-info"><span class="skel skel-title"></span><span class="skel skel-line"></span></div></div>';
+    cards = `<div class="searching-wrap" role="status"><div class="cards">${skel}${skel}</div><p class="searching-label">${t('home.searching')}</p></div>`;
   } else if (!devs.length) {
     cards = `<div class="empty"><div class="empty-ico">${icon('devices')}</div>
       <h3>${t('home.empty')}</h3>
@@ -266,9 +285,48 @@ function renderHome() {
         <button class="${list ? 'on' : ''}" data-home-view="list" title="${t('home.list')}">${icon('list')}</button>
       </div>
     </div>
+    <div class="home-upd">${updateBanner()}</div>
     ${cards}
     <p class="home-note">${t('home.note')}</p>
   </div>`;
+}
+
+// Aviso de versão nova na tela inicial (some ao dispensar, até a próxima versão).
+function updateBanner() {
+  const u = state.update;
+  if (!u?.available || u.dismissed || u.phase !== 'idle') return '';
+  return `<div class="upd-banner" role="status">
+    <span class="upd-banner-ico">${icon('download')}</span>
+    <div class="upd-banner-text"><b>${t('upd.bannerTitle', { v: esc(u.latest.version) })}</b><span>${t('upd.bannerBody')}</span></div>
+    <div class="upd-banner-actions">
+      <button type="button" class="btn-text accent" data-banner="notes">${t('upd.bannerNotes')}</button>
+      ${u.canInstall ? `<button type="button" class="btn-primary sm" data-banner="update">${t('upd.install')}</button>` : ''}
+      <button type="button" class="icon-btn sm" data-banner="dismiss" aria-label="${t('upd.bannerDismiss')}" title="${t('upd.bannerDismiss')}">${icon('close')}</button>
+    </div>
+  </div>`;
+}
+
+function bindBanner(view) {
+  for (const b of view.querySelectorAll('[data-banner]')) b.onclick = () => {
+    const act = b.dataset.banner;
+    if (act === 'dismiss') {
+      const el = b.closest('.upd-banner');
+      const done = () => window.mhub?.update?.dismiss().catch(() => {});
+      if (reduceMotion || !el) return done();
+      el.classList.add('leaving');
+      el.addEventListener('animationend', done, { once: true });
+      return;
+    }
+    go('settings', { setTab: 'updates' });
+    if (act === 'update') window.mhub?.update?.install().catch(() => {});
+  };
+}
+
+// Ponto na engrenagem quando há versão nova.
+function updateBadge() {
+  const u = state.update, b = $('#btn-settings');
+  b.classList.toggle('has-badge', !!u?.available);
+  b.title = u?.available ? t('set.badge', { v: u.latest.version }) : t('settings');
 }
 
 const TABS = {
@@ -317,49 +375,12 @@ function renderDevice() {
   </div>` };
 }
 
-const SET_TABS = [['general', 'gear', t('set.general')], ['notify', 'info', t('set.notify')], ['tools', 'perf', t('set.tools')], ['about', 'devices', t('set.about')]];
-const card = (title, desc, control) => `<div class="toggle-card"><div><b>${title}</b><span>${desc}</span></div>${control}</div>`;
-const prefSwitch = (k) => `<button class="switch ${state.prefs?.[k] ? 'on' : ''}" data-pref="${k}"></button>`;
-
-// Configurações no layout do M HUB: menu à esquerda e cartões à direita.
 function renderSettings() {
-  const tab = state.setTab || 'general';
-  const p = state.prefs;
-  let body;
-  if (tab === 'notify') {
-    body = `<h2>${t('set.notify')}</h2>
-      ${p ? card(t('set.lowBattery'), t('set.lowBatteryDesc'),
-        `<select class="sel" data-pref="lowBattery">${[10, 15, 20, 25, 30].map((v) => `<option value="${v}" ${v === p.lowBattery ? 'selected' : ''}>${v}%</option>`).join('')}</select>`)
-      + card(t('set.full'), t('set.fullDesc'), prefSwitch('notifyFull'))
-      + ('dpiNotify' in p ? card(t('set.dpi'), t('set.dpiDesc'), prefSwitch('dpiNotify')) : '')
-      + ('lockNotify' in p ? card(t('set.lock'), t('set.lockDesc'), prefSwitch('lockNotify')) : '')
-      : `<p class="soon">${t('set.installedOnly')}</p>`}`;
-  } else if (tab === 'tools') {
-    body = `<h2>${t('set.tools')}</h2>
-      ${card(t('set.tester'), t('set.testerDesc'), `<button class="btn-white" id="set-tester">${t('set.openTester')}</button>`)}
-      ${card(t('set.debug'), t('set.debugDesc'), `<button class="switch ${state.debug ? 'on' : ''}" id="set-debug"></button>`)}`;
-  } else if (tab === 'about') {
-    body = `<h2>${t('set.about')}</h2>
-      <div class="toggle-card about-card"><img src="../assets/icon.svg" alt="">
-        <div><b>OpenMHub <span id="app-version"></span></b><span>${t('set.aboutDesc')}</span></div></div>
-      ${card(t('set.unofficial'), t('set.unofficialDesc'), '')}
-      ${card(t('set.firmware'), t('set.firmwareDesc'), '')}`;
-  } else {
-    const pref = langPref();
-    const langs = [['auto', t('set.langAuto')], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['pt-BR', 'Português (Brasil)']];
-    body = `<h2>${t('set.generalTitle')}</h2>
-      ${card(t('set.lang'), t('set.langDesc'),
-        `<select class="sel" id="set-lang">${langs.map(([v, label]) => `<option value="${v}" ${v === pref ? 'selected' : ''}>${label}</option>`).join('')}</select>`)}
-      ${card(t('set.dark'), t('set.darkDesc'), `<button class="switch ${state.theme === 'dark' ? 'on' : ''}" id="set-dark"></button>`)}
-      ${card(t('set.poll'), t('set.pollDesc'),
-        `<select class="sel" id="set-poll">${[1000, 3000, 5000, 10000].map((v) => `<option value="${v}" ${v === state.pollMs ? 'selected' : ''}>${v / 1000} s</option>`).join('')}</select>`)}
-      ${p ? card(t('set.tray'), t('set.trayDesc'), prefSwitch('closeToTray'))
-        + card(t('set.autostart'), t('set.autostartDesc'), prefSwitch('autostart')) : ''}`;
-  }
-  return `<div class="settings-page">
-    <nav class="set-nav">${SET_TABS.map(([id, ic, label]) => `<button class="${id === tab ? 'on' : ''}" data-set-tab="${id}">${icon(ic)}${label}</button>`).join('')}</nav>
-    <div class="set-body">${body}</div>
-  </div>`;
+  const sample = logicalDevices().find((d) => typeof d.st.battery === 'number')?.st.name;
+  return settingsPage({
+    tab: state.setTab, prefs: state.prefs, themePref: state.theme, pollMs: state.pollMs, debug: state.debug,
+    langPref: langPref(), upd: state.update, sample: sample || 'G3 V2',
+  });
 }
 
 /* ---------- Gravação, avisos e confirmação ---------- */
@@ -527,17 +548,69 @@ function render(force = false) {
   lastHtml = html;
   // Home sem mudança de aparelhos: troca só textos e estado dos cartões, sem refazer as animações.
   if (state.view === 'home' && !screenChanged && patchHome(view, html)) return;
+  if (state.view === 'settings' && !screenChanged && view.querySelector('.settings-page')) { patchSettings(view, html); return; }
   testerCleanup?.(); testerCleanup = null;
+  const fromSkeleton = !!view.querySelector('.skel-card'); // aparelhos chegando: os cartões entram animados
   view.innerHTML = html;
   if (state.view === 'tester') testerCleanup = bindTester(view);
   bindCards(view);
-  const s = $('#seg-settings'); if (s) s.onclick = () => go('settings');
-  const t = $('#seg-tester'); if (t) t.onclick = () => go('tester');
+  bindBanner(view);
+  const sg = $('#seg-settings'); if (sg) sg.onclick = () => go('settings');
+  const st = $('#seg-tester'); if (st) st.onclick = () => go('tester');
   for (const b of document.querySelectorAll('[data-home-view]')) b.onclick = () => { state.homeView = b.dataset.homeView; store.set('homeView', state.homeView); lastHtml = ''; render(true); };
-  const ts = $('#set-tester'); if (ts) ts.onclick = () => go('tester');
-  bindSettings();
-  if (screenChanged) animateIn(view.firstElementChild, state.view === 'home' ? 'anim-home' : 'anim-page');
+  if (state.view === 'settings') bindSettingsView(view);
+  if (screenChanged || fromSkeleton) animateIn(view.firstElementChild, state.view === 'home' ? 'anim-home' : state.view === 'settings' ? 'anim-set-page' : 'anim-page');
   lastViewKey = viewKey;
+}
+
+// Configurações já na tela: outra aba entra com os itens em cascata e a pílula do menu desliza;
+// na mesma aba, morph() troca só o que mudou (chaves, barra de progresso e textos animam pelo CSS).
+function patchSettings(view, html) {
+  const page = view.querySelector('.settings-page');
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html;
+  const next = tpl.content.querySelector('.settings-page');
+  const body = page.querySelector('.set-body');
+  if (page.dataset.set !== next.dataset.set) {
+    page.dataset.set = next.dataset.set;
+    morph(page.querySelector('.set-nav'), next.querySelector('.set-nav').innerHTML);
+    body.innerHTML = next.querySelector('.set-body').innerHTML;
+    body.scrollTop = 0;
+    animateIn(body.firstElementChild, 'anim-set');
+  } else {
+    const card = page.querySelector('.upd-card')?.dataset.phase;
+    morph(page, next.innerHTML);
+    const now = page.querySelector('.upd-card');
+    if (now && card && now.dataset.phase !== card) animateIn(now, 'anim-swap');
+  }
+  bindSettingsView(view);
+}
+
+function bindSettingsView(view) {
+  bindSettings(view, {
+    tab: (id) => { state.setTab = id; render(true); },
+    setTheme,
+    setPoll: (ms) => { state.pollMs = ms; store.set('pollMs', ms); schedule(); render(true); },
+    // Idioma: grava, avisa o processo principal (bandeja e notificações) e recarrega a interface.
+    setLang: async (v) => {
+      store.set('lang', v);
+      try { await window.mhub?.setLang?.(resolveLang(v)); } catch { /* sem processo principal */ }
+      location.reload();
+    },
+    setPref: async (k, v) => {
+      state.prefs = { ...state.prefs, [k]: v };
+      try { await window.mhub?.setPref?.(k, v); } catch (e) { toast(t('common.prefFailed', { err: e.message }), true); }
+      render(true);
+    },
+    setLocal: (k, v) => { if (k === 'debug') { state.debug = v; store.set('debug', v); } render(true); },
+    openTester: () => go('tester'),
+    update: (act) => window.mhub?.update?.[act]?.().catch((e) => toast(e.message, true)),
+    openExternal: (url) => window.mhub?.openExternal?.(url).catch((e) => toast(e.message, true)),
+    copy: async (text) => {
+      try { await navigator.clipboard.writeText(text); return true; } catch { toast(t('upd.copyFailed'), true); return false; }
+    },
+    rerender: () => render(true),
+  }, { upd: state.update });
 }
 
 function bindCards(view) {
@@ -555,6 +628,8 @@ function patchHome(view, html) {
   tmp.innerHTML = html;
   if (view.querySelector('.cards')?.className !== tmp.querySelector('.cards')?.className) return false;
   if (view.querySelector('.hb-view')?.innerHTML !== tmp.querySelector('.hb-view')?.innerHTML) return false;
+  const ua = view.querySelector('.home-upd'), ub = tmp.querySelector('.home-upd');
+  if (ua && ub && ua.innerHTML !== ub.innerHTML) { ua.innerHTML = ub.innerHTML; bindBanner(ua); }
   const oldCards = [...view.querySelectorAll('.dcard')], newCards = [...tmp.querySelectorAll('.dcard')];
   if (!oldCards.length || oldCards.length !== newCards.length || oldCards.some((c, i) => c.dataset.id !== newCards[i].dataset.id)) return false;
   oldCards.forEach((a, i) => {
@@ -583,34 +658,14 @@ function bindPane(pane) {
   else if (item.drv.kind === 'headset') bindHeadsetPane(pane, ctxFor(item));
 }
 
-function bindSettings() {
-  for (const b of document.querySelectorAll('[data-set-tab]')) b.onclick = () => { state.setTab = b.dataset.setTab; lastHtml = ''; render(true); };
-  const ver = $('#app-version'); if (ver) window.mhub?.version?.().then((v) => { ver.textContent = v; }).catch(() => {});
-  const dk = $('#set-dark'); if (dk) dk.onclick = () => { $('#btn-theme').click(); render(true); };
-  const db = $('#set-debug'); if (db) db.onclick = () => { state.debug = !state.debug; store.set('debug', state.debug); render(true); };
-  const sp = $('#set-poll'); if (sp) sp.onchange = () => { state.pollMs = +sp.value; store.set('pollMs', state.pollMs); schedule(); };
-  // Idioma: grava, avisa o processo principal (bandeja e notificações) e recarrega a interface.
-  const sl = $('#set-lang');
-  if (sl) sl.onchange = async () => {
-    store.set('lang', sl.value);
-    try { await window.mhub?.setLang?.(resolveLang(sl.value)); } catch { /* sem processo principal */ }
-    location.reload();
-  };
-  const setPref = async (k, v) => {
-    state.prefs = { ...state.prefs, [k]: v };
-    try { await window.mhub?.setPref?.(k, v); } catch (e) { toast(t('common.prefFailed', { err: e.message }), true); }
-    render(true);
-  };
-  for (const b of document.querySelectorAll('[data-pref]')) {
-    const k = b.dataset.pref;
-    if (b.tagName === 'SELECT') b.onchange = () => setPref(k, +b.value);
-    else b.onclick = () => setPref(k, !state.prefs?.[k]);
-  }
-}
-
 applyTheme();
 window.mhub?.setLang?.(lang)?.catch?.(() => {});
 render(true);
 window.mhub?.getPrefs?.().then((p) => { state.prefs = p; if (state.view === 'settings') render(true); }).catch(() => {});
+// Atualização: o processo principal manda o estado a cada mudança (consulta, download, erro).
+const onUpdate = (st) => { state.update = st; updateBadge(); if (state.view === 'settings' || state.view === 'home') render(); };
+window.mhub?.update?.onState(onUpdate);
+window.mhub?.update?.onOpen(() => go('settings', { setTab: 'updates' }));
+window.mhub?.update?.state().then(onUpdate).catch(() => {});
 rescan();
 schedule();
