@@ -14,6 +14,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Lights on the S9 PRO, G9 PRO and X9 headsets: static, cycle, breathing and music, with the 7-colour palette and speed, sent the way M HUB sends them.
 - The G9 wired headset (3837:8080), and the V9 TURBO on its cable and the V9 TURBO+ charging base, which are shown but not configured, as in M HUB.
 - Audio tab on headsets: equalizer with M HUB's 10 bands and presets, bass boost, brilliance, hearing your own microphone and microphone noise reduction, run through PipeWire on this computer. They stop when OpenMHub closes or the headset is unplugged.
+- Audio tab: voice, virtual 7.1 surround with the MIT KEMAR head model (downloaded once, SHA-256 checked), volume levelling capped at +6 dB, microphone clarity and microphone levelling.
+- Lights on the V9 TURBO+ charging base (3837:6008), read back from the base.
 
 ### Changed
 

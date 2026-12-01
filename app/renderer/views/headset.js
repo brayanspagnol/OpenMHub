@@ -1,6 +1,6 @@
 // Abas do headset. Ajustes, EQ de bordo (MC), luzes (BLK) e Outros: tudo o que fica gravado no fone.
 import { seg, bigSlider, pfCard } from './mouse.js';
-import { BLK_EQ, TURBO_AUTO_OFF, MC_AUTO_OFF, MC_EQ_SLOTS, MC_EQ_HZ, MC_EQ_RANGE, PROMPT_RANGE, LIGHT_MODES, DEFAULT_LIGHT } from '../drivers/headset.js';
+import { BLK_EQ, TURBO_AUTO_OFF, MC_AUTO_OFF, MC_EQ_SLOTS, MC_EQ_HZ, MC_EQ_RANGE, PROMPT_RANGE, LIGHT_MODES, DEFAULT_LIGHT, DOCK_MODES, DOCK_PALETTE, DEFAULT_DOCK } from '../drivers/headset.js';
 import { t } from '../i18n.js';
 import { audioPane, bindAudioPane } from './headset-audio.js';
 
@@ -21,7 +21,7 @@ export function headsetTabs(drv) {
   const c = drv.caps;
   return [
     ['overview', 'info', t('tab.overview')],
-    ['perf', 'perf', t('hs.tab')],
+    ...(c.eqPreset || c.onboardEq || c.autoOff || c.prompt || c.audio ? [['perf', 'perf', t('hs.tab')]] : []),
     ...(c.onboardEq ? [['eq', 'dpi', t('hs.eqTab')]] : []),
     ...(c.lighting ? [['light', 'light', t('tab.light')]] : []),
     ...(c.audio ? [['audio', 'sound', t('hs.audioTab')]] : []),
@@ -46,6 +46,7 @@ export function headsetPane(tab, ctx) {
   if (!s) return `<div class="ov-wait">${t(st.online === false ? 'hs.off' : 'hs.reading')}</div>`;
   if (tab === 'others') return othersPane(ctx);
   if (tab === 'eq' && drv.caps.onboardEq) return eqPane(ctx);
+  if (tab === 'light' && drv.caps.lighting === 'dock') return dockPane(ctx);
   if (tab === 'light' && drv.caps.lighting) return lightPane(ctx);
   return settingsPane(ctx);
 }
@@ -113,6 +114,23 @@ function lightPane({ st }) {
   </div>`;
 }
 
+// Luzes da base do V9 TURBO+: lidas da própria base (comando 07) e gravadas de uma vez (27).
+function dockPane({ st }) {
+  const l = { ...DEFAULT_DOCK, ...(st.settings.dock || {}) };
+  const colorOff = [3, 4].includes(l.mode);
+  return `<div class="pf">
+    ${pfCard('hs-dock-on', t('hs.lightOn'), t('hs.dockOnDesc'), `<button class="switch ${l.enabled ? 'on' : ''}" data-act="hs-dock-on" role="switch" aria-checked="${l.enabled}"></button>`)}
+    ${pfCard('hs-dock-mode', t('hs.lightMode'), t('hs.dockModeDesc'), seg('hs-dock-mode', DOCK_MODES.map((m) => [m, t('hs.dock.' + m), '']), l.mode))}
+    ${pfCard('hs-dock-bright', t('kb.brightness'), '', bigSlider('hs-dock-bright', 1, 5, l.brightness, '', ''))}
+    ${l.mode === 2 ? pfCard('hs-dock-speed', t('kb.speed'), t('hs.dockSpeedDesc'), bigSlider('hs-dock-speed', 1, 5, l.speed, '', '')) : ''}
+    ${l.mode === 4 ? pfCard('hs-dock-dir', t('hs.dockDir'), '', seg('hs-dock-dir', [[0, t('hs.dockCw'), ''], [1, t('hs.dockCcw'), '']], l.direction)) : ''}
+    ${colorOff ? '' : pfCard('hs-dock-color', t('kb.color'), '', `<div class="swatches">
+      ${DOCK_PALETTE.map((c) => `<button class="sw ${c === l.color ? 'on' : ''}" style="--sw:${c}" data-act="hs-dock-color" data-v="${c}" aria-label="${c}"></button>`).join('')}
+      <label class="sw-pick" title="${t('common.otherColor')}"><input type="color" data-act="hs-dock-pick" value="${l.color}"></label>
+      <span class="sw-hex">${l.color.toUpperCase()}</span></div>`)}
+  </div>`;
+}
+
 function othersPane({ st, drv }) {
   return `<div class="others"><div class="others-cards">
     <div class="ocard"><div><h3>${t('hs.fw', { v: esc(st.firmware || '--') })}</h3><p>${t('hs.fwDesc')}</p></div></div>
@@ -137,7 +155,7 @@ export function bindHeadsetPane(root, ctx) {
   on('[data-act="hs-prompt"]', 'input', sliderFill);
   on('[data-act="hs-prompt"]', 'change', (el) => ctx.run(() => drv.setPrompt(+el.value)));
   on('[data-act="hs-factory"]', 'click', async () => {
-    if (await ctx.confirm(t('oth.factoryQ'), t('hs.factoryQ'))) ctx.run(() => drv.factoryReset());
+    if (await ctx.confirm(t('oth.factoryQ'), t(drv.caps.lighting === 'dock' ? 'hs.dockResetQ' : 'hs.factoryQ'))) ctx.run(() => drv.factoryReset());
   });
 
   // EQ de bordo: rascunho por modo até gravar.
@@ -168,6 +186,18 @@ export function bindHeadsetPane(root, ctx) {
     }
   });
   on('[data-act="hs-name"]', 'change', (el) => ctx.run(() => drv.setEqName(slot(), el.value)));
+
+  // Base do V9 TURBO+: cada mudança grava o estado inteiro (comando 27).
+  const dock = (patch) => ctx.run(() => drv.setDock(patch));
+  on('[data-act="hs-dock-on"]', 'click', () => dock({ enabled: !st.settings?.dock?.enabled }));
+  on('[data-act="hs-dock-mode"]', 'click', (el) => dock({ mode: +el.dataset.v, enabled: true }));
+  on('[data-act="hs-dock-dir"]', 'click', (el) => dock({ direction: +el.dataset.v }));
+  on('[data-act="hs-dock-color"]', 'click', (el) => dock({ color: el.dataset.v, enabled: true }));
+  on('[data-act="hs-dock-pick"]', 'change', (el) => dock({ color: el.value.toUpperCase(), enabled: true }));
+  for (const [act, key] of [['hs-dock-bright', 'brightness'], ['hs-dock-speed', 'speed']]) {
+    on(`[data-act="${act}"]`, 'input', sliderFill);
+    on(`[data-act="${act}"]`, 'change', (el) => dock({ [key]: +el.value }));
+  }
 
   // Luzes: cada mudança vai direto para o headset, como no M HUB.
   const light = () => ({ ...DEFAULT_LIGHT, ...(st.settings?.light || {}), colors: [...(st.settings?.light?.colors || DEFAULT_LIGHT.colors)] });

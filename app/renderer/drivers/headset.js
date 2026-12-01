@@ -29,7 +29,7 @@ const MODELS = [
   { vid: 0x3837, pid: 0x6013, name: 'R9', family: 'mc' },
   // Reconhecidos, mas sem comando: o M HUB também não configura estes.
   { vid: 0x3837, pid: 0x6009, name: 'V9 TURBO', family: 'info', wired: true, note: 'hs.noteWired' },
-  { vid: 0x3837, pid: 0x6008, name: 'V9 TURBO+ base', family: 'info', wired: true, note: 'hs.noteDock' },
+  { vid: 0x3837, pid: 0x6008, name: 'V9 TURBO+ base', family: 'dock', wired: true },
   { vid: 0x41e4, pid: 0x3402, name: 'S9 PRO', family: 'info', note: 'hs.noteLegacy' },
   { vid: 0x41e4, pid: 0x3502, name: 'G9 PRO', family: 'info', note: 'hs.noteLegacy' },
   { vid: 0x41e4, pid: 0x3201, name: 'V9', family: 'info', note: 'hs.noteLegacy' },
@@ -67,7 +67,7 @@ function outputSize(dev, id, fallback = 63) {
 
 export class HeadsetDriver extends HidDriver {
   static match(vid, pid) {
-    return (vid === SHARED_DONGLE.vid && pid === SHARED_DONGLE.pid) || MODELS.some((m) => m.vid === vid && m.pid === pid && m.family !== 'mc');
+    return (vid === SHARED_DONGLE.vid && pid === SHARED_DONGLE.pid) || MODELS.some((m) => m.vid === vid && m.pid === pid && !['mc', 'dock'].includes(m.family));
   }
 
   constructor(devices) {
@@ -461,6 +461,88 @@ export class McHeadsetDriver extends HeadsetDriver {
 
   async factoryReset() {
     await this.set(0x1b, [3]); // 3 = headset e dongle
+    this.settings = null;
+  }
+}
+
+/* ---------- Base de carregamento do V9 TURBO+ (3837:6008) ---------- */
+// Relatório 0, 63 bytes: AA cmd tipo seq total len parâmetros… O M HUB só usa 07 (ler tudo),
+// 27 (gravar tudo), 29 (cores, para o modo música feito no PC) e 2A (restaurar).
+export const DOCK_MODES = [0, 1, 3, 2, 4];             // fixa, respiração, ciclo de cores, estrelas, ondas (ordem do M HUB)
+export const DOCK_PALETTE = ['#FE0303', '#FFA003', '#FEF605', '#03FF04', '#0466D9', '#04C1FF', '#FD3BE8', '#FFFFFF'];
+export const DEFAULT_DOCK = { enabled: false, mode: 0, speed: 3, brightness: 3, direction: 0, color: '#FE0303' };
+const hex2 = (n) => n.toString(16).padStart(2, '0');
+
+export function dockFrame(cmd, params = []) {
+  return [0xaa, cmd, 0, 0, 0, params.length, ...params];
+}
+
+// Leitura do 07: estado das luzes e versão, com a mesma conversão de velocidade/brilho do M HUB.
+export function parseDock(d) {
+  if (d[0] !== 0xaa || d[1] !== 0x07) return null;
+  const p = d.slice(6, 6 + d[5]);
+  if (p.length < 14 || p[1] > 5 || p[3] > 4 || p[4] > 4) return null;
+  return {
+    enabled: p[0] === 1, mode: p[1], speed: 5 - p[3], brightness: p[4] + 1, direction: p[29] === 1 ? 1 : 0,
+    color: `#${hex2(p[6])}${hex2(p[7])}${hex2(p[8])}`.toUpperCase(),
+    firmware: `${String(p[13]).padStart(3, '0')}${String(p[12]).padStart(3, '0')}`,
+  };
+}
+
+export function dockWrite(l) {
+  const mode = DOCK_MODES.includes(l.mode) ? l.mode : 0;
+  const speed = mode === 4 ? 1 : 5 - clamp(l.speed, 1, 5);
+  const [r, g, b] = rgb(l.color);
+  return dockFrame(0x27, [l.enabled ? 1 : 0, mode, 5, speed, clamp(l.brightness, 1, 5) - 1, 0, r, g, b, l.direction ? 1 : 0]);
+}
+
+export class DockDriver extends HidDriver {
+  static match(vid, pid) { return vid === 0x3837 && pid === 0x6008; }
+
+  constructor(devices) {
+    super(devices);
+    this.kind = 'headset';
+    this.spec = MODELS.find((m) => m.family === 'dock');
+    this.name = this.spec.name;
+    this.identity = 'mchose-dock-v9-turbo-plus';
+    this.caps = { lighting: 'dock', receiver: false, note: 'hs.noteDock', audio: false, factoryReset: true };
+    this.settings = null;
+  }
+
+  pickDevice() {
+    return this.devices.find((d) => d.collections.some((c) => c.usagePage >= 0xff00)) || this.devices[0] || null;
+  }
+
+  packet(bytes) {
+    const p = new Uint8Array(63);
+    p.set(bytes.slice(0, 63));
+    return p;
+  }
+
+  async poll() {
+    const st = { name: this.name, mode: 'wired', via: t('via.cable') };
+    if (!this.dev) return { ...st, online: false };
+    const d = await this.request(0, this.packet(dockFrame(0x07)), (rid, x) => rid === 0 && x[0] === 0xaa && x[1] === 0x07, { timeout: 800, tries: 2 });
+    this.raw.global = d && hex(d.slice(0, 40));
+    const g = d && parseDock(d);
+    if (g) this.settings = { dock: g };
+    return { ...st, online: true, settings: this.settings, firmware: g?.firmware ?? this.settings?.dock?.firmware, raw: this.raw };
+  }
+
+  onPush(rid, d) {
+    const g = rid === 0 && parseDock(d);
+    if (g) this.settings = { dock: g };
+  }
+
+  async setDock(patch) {
+    const l = { ...DEFAULT_DOCK, ...(this.settings?.dock || {}), ...patch };
+    await this.exclusive(() => this.dev.sendReport(0, this.packet(dockWrite(l))));
+    this.settings = { dock: { ...this.settings?.dock, ...l } };
+  }
+
+  async factoryReset() {
+    await this.exclusive(() => this.dev.sendReport(0, this.packet(dockFrame(0x2a))));
+    await sleep(200);
     this.settings = null;
   }
 }

@@ -60,7 +60,15 @@ export function audioPane(ctx) {
     ${c.output ? pfCard('hs-bass', t('hs.audioBass'), t('hs.audioBassDesc'), `${bigSlider('hs-a-bass', 0, 10, c.bass, '', '')}
       ${seg('hs-a-basshz', [100, 150, 200, 250, 300, 350, 400].map((f) => [f, `${f} Hz`, '']), c.bassHz)}`) : ''}
     ${c.output ? pfCard('hs-brill', t('hs.audioBrill'), t('hs.audioBrillDesc'), bigSlider('hs-a-brill', 0, 10, c.brill, '', '')) : ''}
+    ${c.output ? pfCard('hs-voice', t('hs.audioVoice'), t('hs.audioVoiceDesc'), bigSlider('hs-a-voice', 0, 10, c.voice, '', '')) : ''}
+    ${c.output ? pfCard('hs-surround', t('hs.audioSurround'), t(a.hrtf ? 'hs.audioSurroundDesc' : 'hs.audioSurroundFirst'),
+      `<button class="switch ${c.surround ? 'on' : ''}" data-act="hs-a-surround" role="switch" aria-checked="${c.surround}"></button>`) : ''}
+    ${c.output ? pfCard('hs-level', t('hs.audioLevel'), t('hs.audioLevelDesc'), `<button class="switch ${c.level ? 'on' : ''}" data-act="hs-a-level" role="switch" aria-checked="${c.level}"></button>
+      ${c.level ? seg('hs-a-target', ['quiet', 'normal', 'loud'].map((k) => [k, t('hs.level.' + k), '']), c.levelTarget) : ''}`) : ''}
     ${pfCard('hs-sidetone', t('hs.audioSidetone'), t('hs.audioSidetoneDesc'), bigSlider('hs-a-sidetone', 0, 100, c.sidetone, '%', t('hs.audioOffAt0')))}
+    ${pfCard('hs-micclarity', t('hs.audioMicClarity'), t('hs.audioMicClarityDesc'), bigSlider('hs-a-micClarity', 0, 10, c.micClarity, '', t('hs.audioOffAt0')))}
+    ${pfCard('hs-miclevel', t('hs.audioMicLevel'), t('hs.audioMicLevelDesc'),
+      `<button class="switch ${c.micLevel ? 'on' : ''}" data-act="hs-a-miclevel" role="switch" aria-checked="${c.micLevel}" ${noCard ? 'disabled' : ''}></button>`)}
     ${pfCard('hs-denoise', t('hs.audioDenoise'), t(a.rnnoise ? 'hs.audioDenoiseDesc' : 'hs.audioDenoiseMissing'),
       `<button class="switch ${c.denoise && a.rnnoise ? 'on' : ''}" data-act="hs-a-denoise" role="switch" aria-checked="${c.denoise}" ${a.rnnoise && !noCard ? '' : 'disabled'}></button>`)}
   </div>`;
@@ -76,6 +84,7 @@ export function bindAudioPane(root, ctx) {
     ctx.run(async () => {
       const r = await window.mhub.audio.set(ref(drv), a.config);
       if (r && r.ok === false) throw new Error(t(r.reason === 'no-pipewire' ? 'hs.audioNoPw' : 'hs.audioNoCard', { name: drv.name }));
+      if (patch.surround) a.hrtf = true;
     });
   };
   const fill = (el) => {
@@ -95,12 +104,16 @@ export function bindAudioPane(root, ctx) {
     eq[+el.dataset.i] = +el.value;
     save({ eq, preset: 'custom' });
   });
-  for (const k of ['bass', 'brill', 'sidetone']) {
+  for (const k of ['bass', 'brill', 'voice', 'sidetone', 'micClarity']) {
     on(`[data-act="hs-a-${k}"]`, 'input', fill);
     on(`[data-act="hs-a-${k}"]`, 'change', (el) => save({ [k]: +el.value }));
   }
   on('[data-act="hs-a-basshz"]', 'click', (el) => save({ bassHz: +el.dataset.v }));
   on('[data-act="hs-a-denoise"]', 'click', () => save({ denoise: !a.config.denoise }));
+  on('[data-act="hs-a-miclevel"]', 'click', () => save({ micLevel: !a.config.micLevel }));
+  on('[data-act="hs-a-surround"]', 'click', () => save({ surround: !a.config.surround }));
+  on('[data-act="hs-a-level"]', 'click', () => save({ level: !a.config.level }));
+  on('[data-act="hs-a-target"]', 'click', (el) => save({ levelTarget: el.dataset.v }));
 }
 
 // Lista enviada ao processo principal para ligar/desligar os efeitos conforme os headsets presentes.
