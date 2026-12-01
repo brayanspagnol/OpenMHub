@@ -1,11 +1,12 @@
 // Processo principal: janela sem moldura, permissões WebHID, bandeja, notificações e preferências.
-const { app, BrowserWindow, ipcMain, session, Tray, Menu, Notification, nativeImage, protocol, net } = require('electron');
+const { app, BrowserWindow, ipcMain, session, Tray, Menu, Notification, nativeImage, protocol, net, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { AudioManager, readCapped } = require('./audio');
+const { Updater, REPO_PAGE } = require('./updater');
 
 // userData fixo em ~/.config/mhub-linux (definido antes do setName, que mudaria a pasta);
 // o nome "OpenMHub" aparece nas notificações. A classe da janela é "mhub-linux", igual ao .desktop.
@@ -36,24 +37,28 @@ const TEXT = {
     wired: 'cable', noDevices: 'No devices', open: 'Open {app}', quit: 'Quit',
     lowTitle: 'Low battery', lowBody: '{name} is at {n}% battery.', fullTitle: 'Fully charged', fullBody: '{name} is at 100% battery.',
     lockOn: '{lock} on', lockOff: '{lock} off', autostartComment: 'Battery and settings for MCHOSE peripherals',
+    updTitle: 'New OpenMHub version', updBody: 'Version {v} is available. Open the settings to update.',
   },
   'pt-BR': {
     device: 'Dispositivo', disconnected: '{name} — desconectado', asleep: '{name} — em repouso', charging: ' (carregando)',
     wired: 'cabo', noDevices: 'Nenhum dispositivo', open: 'Abrir {app}', quit: 'Sair',
     lowTitle: 'Bateria fraca', lowBody: '{name} está com {n}% de bateria.', fullTitle: 'Carga completa', fullBody: '{name} está com 100% de bateria.',
     lockOn: '{lock} ativado', lockOff: '{lock} desativado', autostartComment: 'Bateria e configurações dos periféricos MCHOSE',
+    updTitle: 'Versão nova do OpenMHub', updBody: 'A versão {v} está disponível. Abra as configurações para atualizar.',
   },
   es: {
     device: 'Dispositivo', disconnected: '{name} — desconectado', asleep: '{name} — en suspensión', charging: ' (cargando)',
     wired: 'cable', noDevices: 'No hay dispositivos', open: 'Abrir {app}', quit: 'Salir',
     lowTitle: 'Batería baja', lowBody: '{name} tiene un {n}\u00a0% de batería.', fullTitle: 'Carga completa', fullBody: '{name} tiene un 100\u00a0% de batería.',
     lockOn: '{lock} activado', lockOff: '{lock} desactivado', autostartComment: 'Batería y configuración de periféricos MCHOSE',
+    updTitle: 'Nueva versión de OpenMHub', updBody: 'La versión {v} está disponible. Abre la configuración para actualizar.',
   },
   fr: {
     device: 'Périphérique', disconnected: '{name} — déconnecté', asleep: '{name} — en veille', charging: ' (en charge)',
     wired: 'câble', noDevices: 'Aucun périphérique', open: 'Ouvrir {app}', quit: 'Quitter',
     lowTitle: 'Batterie faible', lowBody: 'Batterie de {name}\u202f: {n}\u202f%.', fullTitle: 'Charge complète', fullBody: 'Batterie de {name}\u202f: 100\u202f%.',
     lockOn: '{lock} activé', lockOff: '{lock} désactivé', autostartComment: 'Batterie et réglages des périphériques MCHOSE',
+    updTitle: 'Nouvelle version d’OpenMHub', updBody: 'La version {v} est disponible. Ouvrez les réglages pour mettre à jour.',
   },
 };
 // getLocale() só vale depois do ready; antes (--set-autostart) usa as variáveis do sistema.
@@ -79,7 +84,8 @@ const alerts = new Map(); // id -> { low, full }: já notificou neste ciclo
 
 // ---------- Preferências ----------
 const DEFAULTS = {
-  closeToTray: true, autostart: false, lowBattery: 20, notifyFull: false, lockNotify: true, dpiNotify: true,
+  closeToTray: true, autostart: false, lowBattery: 20, lowNotify: true, notifyFull: false, lockNotify: true, dpiNotify: true,
+  autoCheck: true, updateNotify: true, // procurar versão nova ao abrir (no máximo 1 vez por dia) e avisar pela bandeja
   lang: '', // '' = ainda não escolhido pela interface (usa o idioma do sistema)
 };
 const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
@@ -372,7 +378,7 @@ function checkBattery(d) {
   if (d.charging || d.battery > prefs.lowBattery + 5) st.low = false;
   else if (!st.low && d.battery <= prefs.lowBattery) {
     st.low = true;
-    notify(tr('lowTitle'), tr('lowBody', { name, n: d.battery }));
+    if (prefs.lowNotify) notify(tr('lowTitle'), tr('lowBody', { name, n: d.battery }));
   }
   // Carga completa (opcional).
   if (!d.charging || d.battery < 95) st.full = false;
@@ -478,6 +484,48 @@ ipcMain.handle('prefs:set', (_e, key, value) => {
 });
 ipcMain.handle('version', () => app.getVersion());
 
+// ---------- Atualização ----------
+let updater = null;
+ipcMain.handle('update:state', () => updater.state());
+ipcMain.handle('update:check', () => updater.check());
+ipcMain.handle('update:install', () => updater.install());
+ipcMain.handle('update:cancel', () => updater.cancel());
+ipcMain.handle('update:dismiss', () => updater.dismiss());
+ipcMain.handle('update:restart', () => { quitting = true; app.relaunch(); app.quit(); });
+// Links da interface abrem no navegador, só para páginas do projeto no GitHub.
+ipcMain.handle('open-external', (_e, url) => {
+  const u = String(url || '');
+  if (u !== REPO_PAGE && !u.startsWith(`${REPO_PAGE}/`)) throw new Error('endereço fora do projeto');
+  return shell.openExternal(u);
+});
+
+function startUpdater() {
+  updater = new Updater({
+    dir: path.join(app.getPath('userData'), 'update'),
+    // MHUB_UPDATE_FROM: testes fingem estar numa versão antiga para ver o aviso.
+    version: process.env.MHUB_UPDATE_FROM || app.getVersion(),
+    appPath: app.getAppPath(),
+    fetch: (...a) => net.fetch(...a),
+    onChange: (st) => {
+      win?.webContents.send('update:state', st);
+      noticeUpdate(st);
+    },
+  });
+  if (SHOT) return;
+  const tick = () => { if (prefs.autoCheck && updater.due()) updater.check({ quiet: true }); };
+  setTimeout(tick, 8000);
+  setInterval(tick, 3 * 3600 * 1000); // o app fica dias aberto na bandeja
+}
+
+// Versão nova: um aviso pela bandeja por versão, só com a janela fora de vista (com ela à vista, o aviso fica na tela).
+function noticeUpdate(st) {
+  if (!st.available || st.phase !== 'idle' || !prefs.updateNotify) return;
+  if (win?.isVisible() && win.isFocused()) return;
+  const v = updater.takeNotice();
+  if (!v) return;
+  notify(tr('updTitle'), tr('updBody', { v }))?.on('click', () => win?.webContents.send('update:open'));
+}
+
 // ---------- Áudio do headset (PipeWire) ----------
 let audio = null;
 // A interface manda só identidade, VID/PID e nome; tudo é conferido antes de virar arquivo de config.
@@ -531,6 +579,7 @@ if (setAutostart) {
     }));
     loadPrefs();
     audio = new AudioManager(path.join(app.getPath('userData'), 'audio'));
+    startUpdater();
     if (prefs.autostart) {
       try { applyAutostart(); } catch (e) { console.error(e.message); }
     }

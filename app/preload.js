@@ -10,6 +10,19 @@ contextBridge.exposeInMainWorld('mhub', {
   // Idioma escolhido na interface ('en' | 'pt-BR'): bandeja, notificações e avisos de Caps Lock seguem ele.
   setLang: (lang) => ipcRenderer.invoke('prefs:set', 'lang', lang).then(() => undefined),
   version: () => ipcRenderer.invoke('version'),
+  // Atualização do app (ver updater.js). onState recebe o estado a cada mudança; onOpen, o clique no aviso da bandeja.
+  update: {
+    state: () => ipcRenderer.invoke('update:state'),
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'),
+    cancel: () => ipcRenderer.invoke('update:cancel'),
+    dismiss: () => ipcRenderer.invoke('update:dismiss'),
+    restart: () => ipcRenderer.invoke('update:restart'),
+    onState: (cb) => ipcRenderer.on('update:state', (_e, st) => cb(st)),
+    onOpen: (cb) => ipcRenderer.on('update:open', () => cb()),
+  },
+  // Abre no navegador uma página do projeto no GitHub (o processo principal recusa outros endereços).
+  openExternal: (url) => ipcRenderer.invoke('open-external', String(url)),
   // Efeitos de áudio do headset no PipeWire. h = { identity, vid, pid, name }.
   audio: {
     state: (h) => ipcRenderer.invoke('audio:state', h),

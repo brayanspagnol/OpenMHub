@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Updates from inside the app: OpenMHub looks for a new release on GitHub when it opens (at most once a day), shows a dot on the settings button, a notice on the home screen and one tray notification per version. When it was installed with `OpenMHub-Installer.run`, "Update now" downloads the new installer, checks it against the SHA-256 that GitHub publishes for the release, runs it and reopens the app on the new version. Installs from `.deb`, `.rpm`, pacman or the source code get the command to run instead.
+- Settings: a "System" theme that follows the desktop's light or dark mode, an on/off switch for the low battery alert, a preview of that alert, links to the code, issues and version history, and the licenses.
+
+### Changed
+
+- The settings screen was redesigned: grouped options, icons that match each section and choices shown side by side instead of in a list. "Refresh interval" is now "Reading interval", so it is not confused with app updates.
+- Animations: screens slide in and out when you move between them, the settings menu and the side-by-side choices slide to the new option, switches move with a spring, settings sections come in one after the other, and the home screen shows placeholder cards while it looks for devices.
+- Secondary text is darker, so it is easier to read (it was below the 4.5:1 contrast ratio), and switches that are off are easier to tell apart from the background.
+
 ## [0.4.1] - 2026-12-01
 
 ### Changed
