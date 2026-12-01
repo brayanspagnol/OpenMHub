@@ -98,6 +98,7 @@ export class HeadsetDriver extends HidDriver {
       lighting: f === 'blk' && !!this.spec.lighting,
       receiver: !this.spec.wired,
       note: this.spec.note || (f === 'blk' && !this.p8 ? 'hs.noteP1' : null),
+      audio: !(this.spec.vid === 0x3837 && this.spec.pid === 0x6008), // a base de carregamento não tem som
     };
   }
 

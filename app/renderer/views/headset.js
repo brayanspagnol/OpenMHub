@@ -2,6 +2,7 @@
 import { seg, bigSlider, pfCard } from './mouse.js';
 import { BLK_EQ, TURBO_AUTO_OFF, MC_AUTO_OFF, MC_EQ_SLOTS, MC_EQ_HZ, MC_EQ_RANGE, PROMPT_RANGE, LIGHT_MODES, DEFAULT_LIGHT } from '../drivers/headset.js';
 import { t } from '../i18n.js';
+import { audioPane, bindAudioPane } from './headset-audio.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hz = (f) => (f >= 1000 ? `${f / 1000}k` : String(f));
@@ -23,6 +24,7 @@ export function headsetTabs(drv) {
     ['perf', 'perf', t('hs.tab')],
     ...(c.onboardEq ? [['eq', 'dpi', t('hs.eqTab')]] : []),
     ...(c.lighting ? [['light', 'light', t('tab.light')]] : []),
+    ...(c.audio ? [['audio', 'sound', t('hs.audioTab')]] : []),
     ['others', 'others', t('tab.others')],
   ];
 }
@@ -40,6 +42,7 @@ export function autoOffMin(drv, v) {
 export function headsetPane(tab, ctx) {
   const { st, drv } = ctx;
   const s = st.settings;
+  if (tab === 'audio' && drv.caps.audio) return audioPane(ctx);
   if (!s) return `<div class="ov-wait">${t(st.online === false ? 'hs.off' : 'hs.reading')}</div>`;
   if (tab === 'others') return othersPane(ctx);
   if (tab === 'eq' && drv.caps.onboardEq) return eqPane(ctx);
@@ -60,7 +63,7 @@ function settingsPane({ st, drv }) {
       seg('hs-eq', modes.map((m) => [m, esc(eqName(drv, s, m)), '']), s.eq)) : ''}
     ${c.autoOff ? pfCard('hs-off', t('hs.autoOff'), t('hs.autoOffDesc'), seg('hs-off', offOpts, s.autoOff)) : ''}
     ${c.prompt ? pfCard('hs-prompt', t('hs.prompt'), t('hs.promptDesc'), bigSlider('hs-prompt', ...PROMPT_RANGE, s.prompt ?? 8, '', '')) : ''}
-    ${pfCard('hs-dsp', t('hs.dsp'), t('hs.dspDesc'), '')}
+    ${c.audio ? pfCard('hs-dsp', t('hs.dsp'), t('hs.dspDesc'), '') : ''}
   </div>`;
 }
 
@@ -121,6 +124,7 @@ function othersPane({ st, drv }) {
 
 export function bindHeadsetPane(root, ctx) {
   const { drv, ui, st } = ctx;
+  bindAudioPane(root, ctx);
   const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
   const sliderFill = (el) => {
     const box = el.closest('.pslider');

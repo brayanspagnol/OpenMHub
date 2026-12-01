@@ -13,6 +13,7 @@ const P = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   keymap: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12M9 4.5l10.5 10.5"/>',
   dpi: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><path d="M12 9l2 3-2 3-2-3z"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9.2a3.8 3.8 0 0 1 0 5.6M18 6.8a7.3 7.3 0 0 1 0 10.4"/>',
   perf: '<path d="M6 4v16M12 4v16M18 4v16"/><path d="M4 9h4M10 15h4M16 7h4"/>',
   others: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',
   light: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',

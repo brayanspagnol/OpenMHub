@@ -3,6 +3,7 @@ import { mouseRender, keyboardRender, receiverRender } from './renders.js';
 import { createDriver } from './drivers/index.js';
 import { mousePane, bindMousePane } from './views/mouse.js';
 import { headsetPane, bindHeadsetPane, headsetTabs } from './views/headset.js';
+import { audioRefs } from './views/headset-audio.js';
 import { profilesSidebar, bindProfilesSidebar } from './views/profiles.js';
 import { overviewPane, bindOverview } from './views/overview.js';
 import { testerPage, bindTester, TESTER_ICON } from './views/tester.js';
@@ -105,6 +106,8 @@ async function rescan(force = false) {
     state.drivers.set(k, drv);
     try { await drv.open(); } catch (err) { console.warn('open', k, err); }
   }
+  // Efeitos de áudio seguem os headsets presentes (liga ao conectar, desliga ao tirar).
+  window.mhub?.audio?.sync(audioRefs([...state.drivers.values()])).catch(() => {});
   // Os cartões aparecem já com a lista de aparelhos; bateria e conexão chegam na leitura seguinte.
   state.scanned = true;
   render();
@@ -572,7 +575,7 @@ function bindPane(pane) {
   if (state.tab === 'overview') bindOverview(pane, (tab) => go('device', { tab }));
   if (item.drv.kind === 'mouse' && item.st.canWrite) bindMousePane(pane, ctxFor(item));
   else if (item.drv.kind === 'keyboard' && kbView.bindKeyboardPane) kbView.bindKeyboardPane(pane, ctxFor(item));
-  else if (item.drv.kind === 'headset' && item.st.settings) bindHeadsetPane(pane, ctxFor(item));
+  else if (item.drv.kind === 'headset') bindHeadsetPane(pane, ctxFor(item));
 }
 
 function bindSettings() {

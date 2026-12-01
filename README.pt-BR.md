@@ -67,11 +67,15 @@ O app e o instalador estão em inglês, português do Brasil, espanhol e francê
 | Receptor 2.4G do MCHOSE G3 V2 | 3837:4245 | Bateria, carregamento, estado online, firmware e todas as configurações do mouse |
 | Teclado MCHOSE UT98 / G98 V2 pelo dongle 2.4G (Sinowealth) | 41e4:2004 | Bateria, carregamento, estado de suspensão e todas as configurações do teclado |
 | Teclado MCHOSE UT98 / G98 V2 pelo cabo | 41e4:2203 | Bateria e todas as configurações do teclado, com o mesmo protocolo do dongle 2.4G |
-| Headsets MCHOSE V9, V9 PRO, G9 PRO e S9 PRO pelo dongle 2.4G | 41e4:3201, 41e4:3202, 41e4:3502, 41e4:3402, 291d:385d | Bateria, carregamento, firmware e o preset de EQ. **Não testado**: escrito a partir do código do M HUB |
-| Headset MCHOSE X9 | 3837:6045 | Igual ao anterior. **Não testado** |
-| Headsets MCHOSE V9 TURBO e V9 TURBO+ | 3837:600d, 3837:600a, 3837:6009 | Igual ao anterior, mais desligamento automático, volume do tom de aviso e restauração de fábrica. **Não testado** |
+| Headsets MCHOSE G9 PRO, V9 PRO, S9 PRO e V9 pelo dongle 2.4G compartilhado | 291d:385d | G9 PRO (dongle com firmware 6 ou mais) e V9 PRO (8 ou mais): bateria, carregamento e modo de som. S9 PRO e G9 PRO: luzes. Todos: firmware. **Não testado**: escrito a partir do código do M HUB |
+| Headset MCHOSE X9 | 3837:6045 | Bateria, carregamento, modo de som, luzes e firmware. Bateria e modo de som confirmados por um usuário |
+| Headset MCHOSE G9 com fio | 3837:8080 | Firmware. **Não testado** |
+| Headsets MCHOSE V9 TURBO e V9 TURBO+ | 3837:600d, 3837:600a | Bateria, carregamento, modo de som, desligamento automático, volume do tom de aviso, restauração de fábrica e firmware. **Não testado** |
+| Headsets MCHOSE V9 PRO 2 e R9 | 3837:6011, 3837:6013 | Bateria, carregamento, o EQ de 10 bandas gravado no headset (3 modos com nome), desligamento automático, volume do tom de aviso, restauração de fábrica e firmware. **Não testado** |
 
-Nos headsets, os controles do equalizador, surround, redução de ruído e configurações de microfone que o M HUB mostra rodam no driver de áudio dele no Windows, não no headset, então o OpenMHub não consegue oferecê-los. Use as configurações de som do seu desktop ou um equalizador como o EasyEffects. Se você tem um desses headsets, abra uma issue contando o que funciona.
+O V9 TURBO no cabo (3837:6009), a base de carregamento do V9 TURBO+ (3837:6008) e os dongles antigos 41e4 são reconhecidos, mas não configurados, como no M HUB.
+
+O M HUB roda os controles do equalizador, grave, brilho e os efeitos de microfone no driver de áudio dele no Windows. O OpenMHub faz o mesmo neste computador pelo PipeWire, na aba Áudio do headset: o equalizador de 10 bandas com as predefinições do M HUB, reforço de graves, brilho, ouvir o próprio microfone e redução de ruído no microfone (com o pacote `noise-suppression-for-voice`). Os efeitos param quando o OpenMHub fecha ou o headset é desconectado, e o som volta direto para o headset. Surround virtual ainda não existe. Se você tem um desses headsets, abra uma issue contando o que funciona.
 
 Outros dispositivos MCHOSE aparecem com a foto, mas sem bateria nem configurações, até alguém adicionar um driver para o protocolo deles. Veja [Adicionar um dispositivo](#adicionar-um-dispositivo).
 
@@ -183,8 +187,8 @@ sudo cp udev/70-mhub-linux.rules /etc/udev/rules.d/ && sudo udevadm control --re
 | `app/main.js` | Processo principal do Electron: janela sem moldura, permissões WebHID, bandeja, notificações, preferências e o protocolo `mhub-img://`, que baixa e guarda em cache as fotos dos produtos |
 | `app/preload.js` | A ponte `window.mhub` entre a interface e o processo principal |
 | `app/renderer/app.js` | Telas (início, página do dispositivo, configurações) e polling dos dispositivos |
-| `app/renderer/drivers/` | Um driver por protocolo: `g3v2.js` (mouse G3 V2), `sinowealth.js` (teclado UT98 / G98 V2), `headset.js` (headsets sem fio C-Media), `base.js` (código HID compartilhado de requisição/resposta) |
-| `app/renderer/views/` | Abas do dispositivo: `mouse.js`, `keyboard.js`, `headset.js`, `macros.js`, `profiles.js`, `tester.js` |
+| `app/renderer/drivers/` | Um driver por protocolo: `g3v2.js` (mouse G3 V2), `sinowealth.js` (teclado UT98 / G98 V2), `headset.js` (headsets MCHOSE: C-Media, V9 TURBO e o protocolo do V9 PRO 2 / R9), `base.js` (código HID compartilhado de requisição/resposta) |
+| `app/renderer/views/` | Abas do dispositivo: `mouse.js`, `keyboard.js`, `headset.js`, `headset-audio.js`, `macros.js`, `profiles.js`, `tester.js` |
 | `app/renderer/data/` | Tabelas tiradas do M HUB: funções dos botões do mouse, layout de teclas do UT98 e o catálogo de dispositivos |
 | `app/renderer/device-images.js` | Encontra a foto e as cores de um dispositivo em `data/device-catalog.js` |
 | `app/renderer/assets/devices/generic/` | Ícones genéricos de mouse, teclado e receptor, mostrados quando um dispositivo não tem foto ou a foto não pode ser baixada |
