@@ -76,7 +76,8 @@ export class HeadsetDriver extends HidDriver {
     this.kind = 'headset';
     this.spec = m;
     this.name = m.name;
-    this.identity = 'mchose-headset-' + this.name.toLowerCase().replace(/\s+/g, '-');
+    // "+" vira "-plus" para o V9 TURBO+ não colidir com o V9 TURBO; o resto que não é letra/número vira "-".
+    this.identity = 'mchose-headset-' + this.name.toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     this.firmware = null;
     this.receiverFirmware = null;
     this.p8 = m.p8 ?? (m.family === 'turbo');
@@ -156,7 +157,10 @@ export class HeadsetDriver extends HidDriver {
     return { name: this.name, mode: wired ? 'wired' : '2.4g', via: t(wired ? 'via.cable' : 'via.receiver') };
   }
 
+  // A versão não muda com o aparelho ligado: no máximo 3 tentativas, sem repetir a cada leitura para sempre.
   async readFirmware() {
+    this.fwTries = (this.fwTries || 0) + 1;
+    if (this.fwTries > 3) return;
     if (!this.firmware) this.firmware = await this.readVersion(0);
     if (!this.receiverFirmware && this.caps.receiver) this.receiverFirmware = await this.readVersion(1);
   }

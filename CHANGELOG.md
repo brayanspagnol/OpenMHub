@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+
+- The window only shows the app: dragging a link or a file onto it no longer navigates away, new windows are blocked, and WebHID and other permissions are only granted to the app itself. Before, a page loaded this way got the app's bridge and access to the MCHOSE devices.
+- Imported profiles are checked before anything is written to the device: mouse settings must be in range, keys and keyboard blocks must be whole bytes of the right size, macros must have known actions, and an import cannot disable the left button. A crafted macro delay could also inject HTML into the macro editor.
+- The installer no longer makes a file in the user's folder setuid root. On distributions where it downloads Electron, root checks the archive again and installs Electron in `/usr/local/lib/mhub-linux/electron`; uninstalling removes it.
+- The install command in the README downloads to a private temporary file instead of a fixed path in `/tmp`.
+
+### Fixed
+
+- Two quick changes in a row (for example two keys remapped one after the other) could undo each other on the keyboard: writes to a device now run one at a time.
+- Mouse: a periodic read could put an old DPI back into the app and the next change wrote it to the mouse; a change the mouse never acknowledged (out of range on 2.4G) was shown as saved; the polling-rate byte is now kept in range; clearing the DPI field no longer writes 200.
+- Mouse: saving macros warns before erasing macros made in M HUB that the app cannot read.
+- Macro editor: entering a name that is already taken did nothing.
+- V9 TURBO+: its Audio tab failed, and with it plugged in the audio effects of every headset stopped following plug and unplug.
+- Headsets: the firmware query is no longer repeated forever when the headset does not answer.
+- Audio tab: a change that failed (for example the surround download) is shown back as it was; PipeWire processes left by a session that did not close cleanly are stopped at start.
+- Keyboard profiles no longer re-read the whole keyboard on every screen refresh.
+- Updating while the app is open in the tray now restarts it on the new version.
+- Preferences and audio settings are written atomically.
+
 ## [0.4.0] - 2026-12-01
 
 ### Added

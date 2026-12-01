@@ -26,6 +26,8 @@ rule=/etc/udev/rules.d/70-mhub-linux.rules
 askpass="$src/packaging/askpass.py"
 # Electron baixado nas distribuições sem o pacote electron42 (os SHA256 abaixo são desta versão).
 electron_version=42.9.3
+# Electron baixado (fora do Arch) fica numa pasta do root: o chrome-sandbox setuid nunca mora onde o usuário escreve.
+sysdir=/usr/local/lib/mhub-linux
 
 # Mensagens no idioma do sistema: L <português> <inglês> <espanhol> <francês> (sem tradução: inglês).
 lang="${LANGUAGE:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}"
@@ -72,15 +74,17 @@ has_gtk() {
 }
 
 # Roda um comando como root: sudo no terminal, sudo -A com a janela de senha GTK fora dele.
+# as_root 'comando' 'motivo' [arg1 arg2…]: os args chegam ao comando como $1, $2…, sem passar pelo parser do shell.
 as_root() {
-  if [ "$(id -u)" = 0 ]; then sh -c "$1"; return; fi
+  local cmd="$1" reason="$2"; shift 2
+  if [ "$(id -u)" = 0 ]; then sh -c "$cmd" sh "$@"; return; fi
   command -v sudo >/dev/null 2>&1 || return 1
   if [ "$machine" = 0 ] && [ -t 0 ]; then
-    sudo sh -c "$1"
+    sudo sh -c "$cmd" sh "$@"
   elif has_gtk; then
-    SUDO_ASKPASS="$askpass" MHUB_ASKPASS_REASON="$2" sudo -A sh -c "$1"
+    SUDO_ASKPASS="$askpass" MHUB_ASKPASS_REASON="$reason" sudo -A sh -c "$cmd" sh "$@"
   else
-    sudo -n sh -c "$1" 2>/dev/null
+    sudo -n sh -c "$cmd" sh "$@" 2>/dev/null
   fi
 }
 
@@ -162,6 +166,15 @@ if [ "$action" = uninstall ]; then
     fi
   fi
 
+  if [ -d "$sysdir" ]; then
+    step electron run "$(L 'Removendo o Electron de' 'Removing Electron from' 'Eliminando Electron de' 'Suppression d’Electron de') $sysdir"
+    if as_root 'rm -rf "$1"' "$(L 'remover o Electron de' 'remove Electron from' 'eliminar Electron de' 'supprimer Electron de') $sysdir" "$sysdir"; then
+      step electron ok "$(L 'Electron removido' 'Electron removed' 'Electron eliminado' 'Electron supprimé')"
+    else
+      step electron fail "$(L 'Não foi possível remover' "Couldn't remove" 'No se pudo eliminar' 'Impossible de supprimer') $sysdir"
+    fi
+  fi
+
   step files run "$(L 'Removendo o app, o atalho e os ícones' 'Removing the app, shortcut and icons' 'Eliminando la aplicación, el acceso directo y los iconos' 'Suppression de l’application, du raccourci et des icônes')"
   rm -rf "$dest"
   rm -f "$launcher" "$data/applications/mhub-linux.desktop" \
@@ -215,8 +228,8 @@ else
     armv7l) earch=armv7l; esum=41439e99891463e9bca4799e13ad636d8ecc81afc05bb6ac616b12747ab01bb7 ;;
     *) step electron fail "$(L 'Arquitetura sem Electron:' 'No Electron build for this architecture:' 'Arquitectura sin Electron:' 'Architecture sans Electron :') $(uname -m)"; exit 1 ;;
   esac
-  electron="$dest/electron/electron"
-  if [ "$(cat "$dest/electron/.mhub-electron" 2>/dev/null)" = "$electron_version-$earch" ] && [ -x "$electron" ]; then
+  electron="$sysdir/electron/electron"
+  if [ "$(cat "$sysdir/electron/.mhub-electron" 2>/dev/null)" = "$electron_version-$earch" ] && [ -x "$electron" ]; then
     step electron skip "Electron $electron_version $(L 'já baixado' 'already downloaded' 'ya descargado' 'déjà téléchargé')"
   else
     step electron run "$(L 'Baixando o Electron' 'Downloading Electron' 'Descargando Electron' 'Téléchargement d’Electron') $electron_version (~110 MB)"
@@ -228,20 +241,31 @@ else
       step electron fail "$(L 'Falha ao baixar ou conferir o Electron de' 'Couldn’t download or verify Electron from' 'No se pudo descargar o verificar Electron desde' 'Impossible de télécharger ou de vérifier Electron depuis') $url"
       exit 1
     fi
-    rm -rf "$dest/electron"; mkdir -p "$dest/electron"
-    if command -v unzip >/dev/null 2>&1; then unzip -q "$zip" -d "$dest/electron"; else python3 -m zipfile -e "$zip" "$dest/electron"; fi
-    rm -f "$zip"
-    chmod +x "$electron" "$dest/electron/chrome_crashpad_handler" "$dest/electron/chrome-sandbox"
-    echo "$electron_version-$earch" > "$dest/electron/.mhub-electron"
-    step electron ok "Electron $electron_version $(L 'em' 'in' 'en' 'dans') ${dest/#$HOME/\~}/electron"
+    # O root copia o zip para uma pasta só dele, confere o SHA-256 de novo e extrai em $sysdir: nada do que vira
+    # setuid root passa por um lugar que o usuário (ou um programa rodando como ele) consiga trocar.
+    if as_root 'set -e; t=$(mktemp -d); trap "rm -rf \"$t\"" EXIT
+      cp -- "$1" "$t/e.zip"; echo "$2  $t/e.zip" | sha256sum -c --status
+      rm -rf "$3"; mkdir -p "$3"
+      if command -v unzip >/dev/null 2>&1; then unzip -q "$t/e.zip" -d "$3"; else python3 -m zipfile -e "$t/e.zip" "$3"; fi
+      chown -R root:root "$3"; chmod 755 "$3/electron" "$3/chrome_crashpad_handler"; chmod 4755 "$3/chrome-sandbox"
+      echo "$4" > "$3/.mhub-electron"' \
+      "$(L 'instalar o Electron em' 'install Electron in' 'instalar Electron en' 'installer Electron dans') $sysdir" \
+      "$zip" "$esum" "$sysdir/electron" "$electron_version-$earch"; then
+      rm -f "$zip"
+      step electron ok "Electron $electron_version $(L 'em' 'in' 'en' 'dans') $sysdir/electron"
+    else
+      rm -f "$zip"
+      step electron fail "$(L 'Não foi possível instalar o Electron em' "Couldn't install Electron in" 'No se pudo instalar Electron en' 'Impossible d’installer Electron dans') $sysdir"
+      exit 1
+    fi
   fi
-  # Sem user namespaces (Ubuntu 24.04+ com AppArmor), o Electron só abre com o chrome-sandbox setuid root.
-  if [ "$(stat -c %u%a "$dest/electron/chrome-sandbox")" != 04755 ] &&
-     ! as_root "chown root:root '$dest/electron/chrome-sandbox' && chmod 4755 '$dest/electron/chrome-sandbox'" "$(L 'configurar o sandbox do Electron (chrome-sandbox)' 'set up the Electron sandbox (chrome-sandbox)' 'configurar el sandbox de Electron (chrome-sandbox)' 'configurer le bac à sable d’Electron (chrome-sandbox)')"; then
-    step electron fail "$(L 'Sandbox do Electron não configurado; se o app não abrir, rode' 'Electron sandbox not set up; if the app doesn’t open, run' 'Sandbox de Electron no configurado; si la aplicación no abre, ejecuta' 'Bac à sable d’Electron non configuré ; si l’application ne s’ouvre pas, lancez'): sudo chown root:root '$dest/electron/chrome-sandbox' && sudo chmod 4755 '$dest/electron/chrome-sandbox'"
-  fi
+  # Versões antigas guardavam o Electron (com o sandbox setuid) dentro da pasta do usuário.
+  rm -rf "$dest/electron"
 fi
 
+# Atualização: o app aberto (na bandeja) seguiria na versão antiga; fecha agora e reabre no fim.
+was_running=0
+pkill -f "$(running_pattern)" 2>/dev/null && was_running=1 && sleep 1
 step app run "$(L 'Copiando o app para' 'Copying the app to' 'Copiando la aplicación a' 'Copie de l’application dans') ${dest/#$HOME/\~}"
 mkdir -p "$dest"
 rm -rf "$dest/app.new"
@@ -254,6 +278,7 @@ install -Dm755 "$src/uninstall.sh" "$dest/uninstall.sh"
 install -Dm755 "$src/packaging/askpass.py" "$dest/packaging/askpass.py"
 install -Dm644 "$src/udev/70-mhub-linux.rules" "$dest/udev/70-mhub-linux.rules"
 mkdir -p "$bin"
+rm -f "$launcher" # se for link (ex.: para o mhub-linux do repositório), não escreve através dele
 cat > "$launcher" <<LAUNCHER
 #!/usr/bin/env bash
 # Lançador do OpenMHub (instalado por install.sh).
@@ -283,7 +308,7 @@ if [ -n "$autostart" ]; then
   fi
 else
   # Atualiza o atalho de início automático, se já estiver ligado.
-  [ -f "$auto" ] && sed -i "s|^Exec=.*|Exec=\"$launcher\" --hidden|" "$auto"
+  [ -f "$auto" ] && sed -i --follow-symlinks "s|^Exec=.*|Exec=\"$launcher\" --hidden|" "$auto"
   step shortcut ok "$(L 'Atalho "OpenMHub" no menu de aplicativos' '"OpenMHub" shortcut in the applications menu' 'Acceso directo “OpenMHub” en el menú de aplicaciones' 'Raccourci « OpenMHub » dans le menu des applications')"
 fi
 
@@ -304,4 +329,6 @@ case ":$PATH:" in
   *":$bin:"*) ;;
   *) [ "$machine" = 1 ] || echo "$(L "Aviso: $bin não está no PATH; o atalho do menu funciona mesmo assim." "Note: $bin is not in PATH; the menu shortcut works anyway." "Aviso: $bin no está en el PATH; el acceso directo del menú funciona igualmente." "Remarque : $bin n’est pas dans le PATH ; le raccourci du menu fonctionne quand même.")" ;;
 esac
+# Estava aberto antes da atualização: volta escondido na bandeja, já na versão nova.
+[ "$was_running" = 1 ] && setsid "$launcher" --hidden >/dev/null 2>&1 < /dev/null &
 step done ok "$(L 'Pronto. Abra "OpenMHub" no menu de aplicativos ou rode: mhub-linux' 'Done. Open "OpenMHub" from the applications menu or run: mhub-linux' 'Listo. Abre “OpenMHub” desde el menú de aplicaciones o ejecuta: mhub-linux' 'Terminé. Ouvrez « OpenMHub » depuis le menu des applications ou lancez : mhub-linux')"

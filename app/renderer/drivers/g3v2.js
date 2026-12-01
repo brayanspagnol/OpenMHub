@@ -144,6 +144,8 @@ export class G3V2Driver extends HidDriver {
   async readConfig() {
     const c = await this.cmd(CMD.config);
     if (!c) return null;
+    // Uma gravação começou enquanto esta leitura esperava: a resposta é anterior a ela e não pode voltar ao cache.
+    if (this.writing) return this.config;
     this.raw.config = hex(c);
     const parsed = parseConfig(c);
     this.config = parsed || { ...DEFAULT_CONFIG, dpis: [...DEFAULT_CONFIG.dpis] };
@@ -159,6 +161,7 @@ export class G3V2Driver extends HidDriver {
     while (c.dpis.length < 6) c.dpis.push(c.dpis[c.dpis.length - 1] || 800);
     c.dpiCount = Math.min(6, Math.max(1, c.dpiCount));
     c.dpiIndex = Math.min(c.dpiCount - 1, Math.max(0, c.dpiIndex));
+    c.rateIdx = Math.min(3, Math.max(0, c.rateIdx | 0));
     const p = packet(CMD.writeConfig);
     p[10] = c.rateIdx + 1;
     p[11] = c.dpiCount;
@@ -171,12 +174,14 @@ export class G3V2Driver extends HidDriver {
     p[52] = c.sleep;
     p[53] = c.highspeed;
     p[55] = c.angle & 0xff;
-    this.config = c;
     this.writing++;
     try {
       const r = await this.request(0, p, (_rid, d) => d[0] === 0xaa && d[1] === 0x0f, { timeout: 600, tries: 1 });
       this.raw.lastWrite = hex(p);
       this.raw.lastWriteAck = r && hex(r.slice(0, 16));
+      // Sem resposta (ex.: 2.4G fora de alcance) nada foi gravado: não finge que salvou.
+      if (!r) throw new Error(t('err.mouseNoReply'));
+      this.config = c;
     } finally { this.writing--; }
     return c;
   }
@@ -200,10 +205,11 @@ export class G3V2Driver extends HidDriver {
     keys.forEach((k, i) => { const o = 8 + i * 4; p[o] = k.type; p[o + 1] = k.code1; p[o + 2] = k.code2; p[o + 3] = k.code3; });
     // Entradas fixas que o M HUB sempre manda depois dos 5 botões (DPI e roda).
     p.set([0x21, 0x55, 0, 0, 0x21, 0x38, 0x01, 0, 0x21, 0x38, 0xff, 0], 28);
-    this.keys = keys.map((k) => ({ ...k }));
     const r = await this.request(0, p, (_rid, d) => d[0] === 0xaa && d[1] === 0x09, { timeout: 600, tries: 1 });
     this.raw.lastKeysWrite = hex(p);
     this.raw.lastKeysAck = r && hex(r.slice(0, 16));
+    if (!r) throw new Error(t('err.mouseNoReply'));
+    this.keys = keys.map((k) => ({ ...k }));
     return this.keys;
   }
 
@@ -254,6 +260,7 @@ export class G3V2Driver extends HidDriver {
       }
       const c = await this.request(0, packet(CMD.macroCommit), (_rid, d) => d[0] === 0xaa && d[1] === 0x10, { timeout: 800, tries: 1 });
       this.raw.macroCommitAck = c && hex(c.slice(0, 16));
+      if (!c) throw new Error(t('err.mouseMacroWrite'));
     } finally { this.writing--; }
   }
 

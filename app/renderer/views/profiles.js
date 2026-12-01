@@ -93,7 +93,7 @@ export function bindProfilesSidebar(root, ctx) {
     bindProfilesSidebar(root, ctx);
   };
 
-  trackEdits(ad, load, save);
+  trackEdits(ctx.drv, ad, load, save);
 
   // Fecha o menu ao clicar fora.
   if (ui.menu != null) {
@@ -237,7 +237,17 @@ export function bindProfilesSidebar(root, ctx) {
 }
 
 // Como no M HUB, mudanças feitas nas abas vão para o perfil ativo.
-async function trackEdits(ad, load, save) {
+// O snapshot do teclado relê o aparelho inteiro: roda só depois de uma gravação (ctx.run conta em drv.editSeq)
+// e na mesma fila das gravações, para não atrasar nem desfazer uma mudança. O do mouse vem do cache e roda sempre.
+function trackEdits(drv, ad, load, save) {
+  if (ad.kind !== 'keyboard') return syncActive(ad, load, save);
+  const seq = drv.editSeq || 0;
+  if (drv.trackedSeq === seq) return;
+  drv.trackedSeq = seq;
+  drv.queue = (drv.queue || Promise.resolve()).then(() => syncActive(ad, load, save)).catch(() => {});
+}
+
+async function syncActive(ad, load, save) {
   const list = load();
   const act = activeIndex(list);
   if (act < 0 || !ad.ready()) return;

@@ -80,9 +80,13 @@ export function bindAudioPane(root, ctx) {
   if (!a?.config) return;
   const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
   const save = (patch) => {
-    a.config = { ...a.config, ...patch };
+    const prev = a.config;
+    a.config = { ...prev, ...patch };
     ctx.run(async () => {
-      const r = await window.mhub.audio.set(ref(drv), a.config);
+      let r;
+      // Falha de verdade (ex.: o download do HRTF): a tela volta ao valor anterior em vez de mostrar o que não valeu.
+      try { r = await window.mhub.audio.set(ref(drv), a.config); } catch (err) { a.config = prev; throw err; }
+      // Sem o headset ou sem PipeWire a escolha fica salva e vale quando ele aparecer; só avisa.
       if (r && r.ok === false) throw new Error(t(r.reason === 'no-pipewire' ? 'hs.audioNoPw' : 'hs.audioNoCard', { name: drv.name }));
       if (patch.surround) a.hrtf = true;
     });

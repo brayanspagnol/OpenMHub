@@ -94,7 +94,8 @@ function loadPrefs() {
 
 function savePrefs() {
   fs.mkdirSync(path.dirname(prefsFile()), { recursive: true });
-  fs.writeFileSync(prefsFile(), JSON.stringify(prefs, null, 2));
+  fs.writeFileSync(`${prefsFile()}.tmp`, JSON.stringify(prefs, null, 2));
+  fs.renameSync(`${prefsFile()}.tmp`, prefsFile()); // atômico: queda no meio não zera as preferências
 }
 
 function clean(key, value) {
@@ -213,10 +214,14 @@ function applyHyprAutostart(enabled, exec) {
 }
 
 // ---------- WebHID ----------
+// Só a própria interface (file://) recebe WebHID; qualquer outra origem não ganha permissão nenhuma.
+const fromApp = (url) => String(url || '').startsWith('file://');
+const APP_PERMS = new Set(['hid', 'clipboard-sanitized-write']);
 function allowHid() {
   const ses = session.defaultSession;
-  ses.setPermissionCheckHandler((_wc, permission) => permission === 'hid' || permission === 'clipboard-sanitized-write');
-  ses.setDevicePermissionHandler((details) => details.deviceType === 'hid' && VENDORS.has(details.device.vendorId));
+  ses.setPermissionCheckHandler((_wc, permission, origin) => fromApp(origin) && APP_PERMS.has(permission));
+  ses.setPermissionRequestHandler((wc, permission, cb) => cb(fromApp(wc.getURL()) && APP_PERMS.has(permission)));
+  ses.setDevicePermissionHandler((details) => details.deviceType === 'hid' && fromApp(details.origin) && VENDORS.has(details.device.vendorId));
   // requestDevice(): escolhe o primeiro aparelho compatível sem mostrar seletor.
   ses.on('select-hid-device', (event, details, callback) => {
     event.preventDefault();
@@ -250,6 +255,9 @@ function createWindow(hidden) {
       nodeIntegration: false,
     },
   });
+  // A janela só mostra a própria interface: um link ou arquivo arrastado não navega nem abre janela.
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   // Captura de tela para testes: MHUB_SHOT=arquivo.png [MHUB_JS="código"] electron42 .
   if (SHOT) {
@@ -306,7 +314,7 @@ function deviceLine(d) {
   if (d.sleeping) return tr('asleep', { name });
   let s = `${name} — ${typeof d.battery === 'number' ? `${d.battery}%` : '—'}`;
   if (d.charging) s += tr('charging');
-  if (MODES[d.mode]) s += ` · ${MODES[d.mode]()}`;
+  if (Object.hasOwn(MODES, d.mode)) s += ` · ${MODES[d.mode]()}`;
   return s;
 }
 
@@ -455,7 +463,7 @@ ipcMain.on('win', (_e, action) => {
 ipcMain.on('status', (_e, list) => onStatus(list));
 ipcMain.handle('prefs:get', () => ({ ...prefs }));
 ipcMain.handle('prefs:set', (_e, key, value) => {
-  if (!(key in DEFAULTS)) throw new Error(`Preferência desconhecida: ${key}`);
+  if (!Object.hasOwn(DEFAULTS, key)) throw new Error(`Preferência desconhecida: ${key}`);
   prefs[key] = clean(key, value);
   savePrefs();
   if (key === 'autostart') applyAutostart();
@@ -477,7 +485,10 @@ function headsetArg(h) {
 }
 ipcMain.handle('audio:state', (_e, h) => audio.state(headsetArg(h)));
 ipcMain.handle('audio:set', (_e, h, cfg) => audio.set(headsetArg(h), cfg && typeof cfg === 'object' ? cfg : {}));
-ipcMain.handle('audio:sync', (_e, list) => audio.sync((Array.isArray(list) ? list : []).slice(0, 8).map(headsetArg)));
+// Um headset com dado inválido fica de fora sem derrubar a sincronia dos outros.
+ipcMain.handle('audio:sync', (_e, list) => audio.sync((Array.isArray(list) ? list : []).slice(0, 8).flatMap((h) => {
+  try { return [headsetArg(h)]; } catch { return []; }
+})));
 // Notificação vinda da interface (ex.: troca de DPI). tag 'dpi' respeita a preferência dpiNotify.
 ipcMain.on('notify', (_e, title, body, opts) => {
   const o = opts && typeof opts === 'object' ? opts : {};

@@ -256,11 +256,14 @@ class AudioManager {
     this.procs = new Map(); // identity -> { proc, shape, back, made }
     try { this.configs = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {}; } catch { /* primeiro uso */ }
     this.rnnoise = RNNOISE.find((p) => fs.existsSync(p)) || null;
+    // Processos de uma sessão que morreu sem fechar direito (kill, atualização) ainda seguram os nós: saem antes de tudo.
+    try { execFileSync('pkill', ['-f', `pipewire -c ${dir}/pipewire-`], { timeout: 2000 }); } catch { /* nenhum */ }
   }
 
   save() {
     fs.mkdirSync(this.dir, { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.configs, null, 2));
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.configs, null, 2));
+    fs.renameSync(`${this.file}.tmp`, this.file); // atômico: queda no meio não apaga as configurações
   }
 
   async dump() {
