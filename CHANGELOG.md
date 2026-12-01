@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-01
+
+### Changed
+
+- The installer no longer stops when pacman cannot install `electron42` (for example on Arch Linux ARM or a mirror that is behind): it downloads the official Electron instead, checked by SHA-256.
+- The README is now available in ten languages.
+
 ### Security
 
 - The window only shows the app: dragging a link or a file onto it no longer navigates away, new windows are blocked, and WebHID and other permissions are only granted to the app itself. Before, a page loaded this way got the app's bridge and access to the MCHOSE devices.
@@ -25,6 +32,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Keyboard profiles no longer re-read the whole keyboard on every screen refresh.
 - Updating while the app is open in the tray now restarts it on the new version.
 - Preferences and audio settings are written atomically.
+- Deleting a macro that the device then refused to save no longer leaves the keys or buttons of the next macro running the deleted one: they are put back.
+- Audio: when the effects stop, the default output and input go back to the device chosen before, by name, even if PipeWire renumbered it; a headset whose sound card appears a little after its HID interface is picked up; a failed start is reported instead of shown as working; a failed read can be retried from the tab.
+- Installer: paths with spaces or quotes no longer break the launcher, the menu shortcut or the root commands; the downloaded Electron archive is removed even if the installer stops halfway; uninstalling also removes a start-up line with trailing spaces from the Hyprland config.
+- The start-up entry follows `XDG_CONFIG_HOME`, like the uninstaller; the Hyprland config is written in one step, keeping dotfile links.
+- Product pictures and the surround head model stop downloading as soon as they pass their size limit.
+- The profile menu no longer piles up click listeners while it stays open; settings stored by an older version can no longer put invalid colours or values in the headset light and test pages.
 
 ## [0.4.0] - 2026-12-01
 
@@ -106,7 +119,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.0...v0.3.1
