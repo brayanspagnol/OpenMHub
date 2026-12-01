@@ -10,10 +10,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Headset support, not yet tested on hardware: battery, charging, firmware and the onboard EQ preset for the V9, V9 PRO, G9 PRO, S9 PRO, X9, V9 TURBO and V9 TURBO+, plus auto power-off, prompt tone volume and factory reset on the V9 TURBO models. The udev rule now also covers the 291d dongle shared by several headsets.
 - `tools/check-headset.mjs`, which checks the headset driver against a simulated headset.
+- V9 PRO 2 and R9 headsets (3837:6011, 3837:6013), with the protocol M HUB uses for them: battery, charging, auto power-off with a "never" option, prompt tone volume, factory reset, firmware, and the 10-band EQ stored on the headset, with its 3 modes, their names, restore and starting curves. Untested on hardware.
+- Lights on the S9 PRO, G9 PRO and X9 headsets: static, cycle, breathing and music, with the 7-colour palette and speed, sent the way M HUB sends them.
+- The G9 wired headset (3837:8080), and the V9 TURBO on its cable and the V9 TURBO+ charging base, which are shown but not configured, as in M HUB.
+- Audio tab on headsets: equalizer with M HUB's 10 bands and presets, bass boost, brilliance, hearing your own microphone and microphone noise reduction, run through PipeWire on this computer. They stop when OpenMHub closes or the headset is unplugged.
+- Audio tab: voice, virtual 7.1 surround with the MIT KEMAR head model (downloaded once, SHA-256 checked), volume levelling capped at +6 dB, microphone clarity and microphone levelling.
+- Lights on the V9 TURBO+ charging base (3837:6008), read back from the base.
 
 ### Changed
 
 - The README uses the English names of the installer and tray buttons.
+
+### Fixed
+
+- Headsets: battery and sound mode are only asked of the models and dongle versions that answer them (X9, G9 PRO with dongle 6+, V9 PRO with dongle 8+), as M HUB does.
+- Headsets: factory reset is only offered on the V9 TURBO models, the only C-Media ones that accept it. The V9 TURBO on its cable (3837:6009) no longer gets settings it does not take.
+- Headsets: the prompt tone volume is kept between 1 and 16.
 
 ## [0.3.2] - 2026-10-15
 

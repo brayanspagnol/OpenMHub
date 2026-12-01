@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { AudioManager } = require('./audio');
 
 // userData fixo em ~/.config/mhub-linux (definido antes do setName, que mudaria a pasta);
 // o nome "OpenMHub" aparece nas notificações. A classe da janela é "mhub-linux", igual ao .desktop.
@@ -462,6 +463,21 @@ ipcMain.handle('prefs:set', (_e, key, value) => {
   if (key === 'lang') updateTray();
 });
 ipcMain.handle('version', () => app.getVersion());
+
+// ---------- Áudio do headset (PipeWire) ----------
+let audio = null;
+// A interface manda só identidade, VID/PID e nome; tudo é conferido antes de virar arquivo de config.
+function headsetArg(h) {
+  const o = h && typeof h === 'object' ? h : {};
+  const vid = Number(o.vid), pid = Number(o.pid);
+  if (!VENDORS.has(vid) || !Number.isInteger(pid) || pid < 0 || pid > 0xffff) throw new Error('headset inválido');
+  const identity = String(o.identity ?? '').slice(0, 64);
+  if (!/^[a-z0-9-]+$/.test(identity)) throw new Error('identidade inválida');
+  return { identity, vid, pid, name: String(o.name ?? 'Headset').replace(/[\u0000-\u001f]/g, '').slice(0, 48) };
+}
+ipcMain.handle('audio:state', (_e, h) => audio.state(headsetArg(h)));
+ipcMain.handle('audio:set', (_e, h, cfg) => audio.set(headsetArg(h), cfg && typeof cfg === 'object' ? cfg : {}));
+ipcMain.handle('audio:sync', (_e, list) => audio.sync((Array.isArray(list) ? list : []).slice(0, 8).map(headsetArg)));
 // Notificação vinda da interface (ex.: troca de DPI). tag 'dpi' respeita a preferência dpiNotify.
 ipcMain.on('notify', (_e, title, body, opts) => {
   const o = opts && typeof opts === 'object' ? opts : {};
@@ -489,7 +505,7 @@ if (setAutostart) {
 } else {
   // Uma segunda cópia com --hidden (início automático repetido) não abre a janela.
   app.on('second-instance', (_e, argv) => { if (!argv.includes('--hidden')) showWindow(); });
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => { quitting = true; audio?.stopAll(); });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     protocol.handle('mhub-img', (req) => serveImage(req).catch((e) => {
@@ -497,6 +513,7 @@ if (setAutostart) {
       return new Response('', { status: 404 });
     }));
     loadPrefs();
+    audio = new AudioManager(path.join(app.getPath('userData'), 'audio'));
     if (prefs.autostart) {
       try { applyAutostart(); } catch (e) { console.error(e.message); }
     }

@@ -67,11 +67,15 @@ The app and the installer are in English, Brazilian Portuguese, Spanish and Fren
 | MCHOSE G3 V2 2.4G receiver | 3837:4245 | Battery, charging, online state, firmware and all mouse settings |
 | MCHOSE UT98 / G98 V2 keyboard over its 2.4G dongle (Sinowealth) | 41e4:2004 | Battery, charging, sleep state and all keyboard settings |
 | MCHOSE UT98 / G98 V2 keyboard over its cable | 41e4:2203 | Battery and all keyboard settings, with the same protocol as the 2.4G dongle |
-| MCHOSE V9, V9 PRO, G9 PRO and S9 PRO headsets over their 2.4G dongle | 41e4:3201, 41e4:3202, 41e4:3502, 41e4:3402, 291d:385d | Battery, charging, firmware and the EQ preset. **Untested**: written from the M HUB source |
-| MCHOSE X9 headset | 3837:6045 | Same as above. **Untested** |
-| MCHOSE V9 TURBO and V9 TURBO+ headsets | 3837:600d, 3837:600a, 3837:6009 | Same as above, plus auto power-off, prompt tone volume and factory reset. **Untested** |
+| MCHOSE G9 PRO, V9 PRO, S9 PRO and V9 headsets over their shared 2.4G dongle | 291d:385d | G9 PRO (dongle firmware 6 or later) and V9 PRO (8 or later): battery, charging and sound mode. S9 PRO and G9 PRO: lights. All: firmware. **Untested**: written from the M HUB source |
+| MCHOSE X9 headset | 3837:6045 | Battery, charging, sound mode, lights and firmware. Battery and sound mode confirmed by a user |
+| MCHOSE G9 wired headset | 3837:8080 | Firmware. **Untested** |
+| MCHOSE V9 TURBO and V9 TURBO+ headsets | 3837:600d, 3837:600a | Battery, charging, sound mode, auto power-off, prompt tone volume, factory reset and firmware. **Untested** |
+| MCHOSE V9 PRO 2 and R9 headsets | 3837:6011, 3837:6013 | Battery, charging, the 10-band EQ stored on the headset (3 modes with names), auto power-off, prompt tone volume, factory reset and firmware. **Untested** |
 
-On headsets, the equalizer sliders, surround, noise reduction and microphone settings that M HUB shows run in its Windows audio driver, not on the headset, so OpenMHub cannot offer them. Use your desktop's sound settings or an equalizer such as EasyEffects. If you own one of these headsets, please open an issue with what works.
+The V9 TURBO+ charging base (3837:6008) gets its lights: on/off, steady, breathing, colour cycle, stars and waves, brightness, speed, direction and colour, read back from the base. Its music effect, which M HUB drives from the PC, is not available yet. The V9 TURBO on its cable (3837:6009) and the older 41e4 dongles are recognized but not configured, as in M HUB.
+
+M HUB runs the equalizer sliders, bass, brilliance and microphone effects in its Windows audio driver. OpenMHub does the same on this computer through PipeWire, in the headset's Audio tab: the 10-band equalizer with M HUB's presets, bass boost, brilliance, voice, virtual 7.1 surround, volume levelling, hearing your own microphone, microphone clarity, microphone levelling and microphone noise reduction (with the `noise-suppression-for-voice` package). The effects stop when OpenMHub closes or the headset is unplugged, and sound goes straight to the headset again. The first time surround is turned on, OpenMHub downloads the MIT KEMAR head model (Bill Gardner and Keith Martin, MIT Media Lab, 1994; about 1 MB) from sofacoustics.org and checks its SHA-256. If you own one of these headsets, please open an issue with what works.
 
 Other MCHOSE devices appear with their picture, but without battery or settings until someone adds a driver for their protocol. See [Adding a device](#adding-a-device).
 
@@ -183,8 +187,8 @@ sudo cp udev/70-mhub-linux.rules /etc/udev/rules.d/ && sudo udevadm control --re
 | `app/main.js` | Electron main process: frameless window, WebHID permissions, tray, notifications, preferences and the `mhub-img://` protocol that downloads and caches product pictures |
 | `app/preload.js` | The `window.mhub` bridge between the UI and the main process |
 | `app/renderer/app.js` | Screens (home, device page, settings) and device polling |
-| `app/renderer/drivers/` | One driver per protocol: `g3v2.js` (G3 V2 mouse), `sinowealth.js` (UT98 / G98 V2 keyboard), `headset.js` (C-Media wireless headsets), `base.js` (shared HID request/response code) |
-| `app/renderer/views/` | Device tabs: `mouse.js`, `keyboard.js`, `headset.js`, `macros.js`, `profiles.js`, `tester.js` |
+| `app/renderer/drivers/` | One driver per protocol: `g3v2.js` (G3 V2 mouse), `sinowealth.js` (UT98 / G98 V2 keyboard), `headset.js` (MCHOSE headsets: C-Media, V9 TURBO and the V9 PRO 2 / R9 protocol), `base.js` (shared HID request/response code) |
+| `app/renderer/views/` | Device tabs: `mouse.js`, `keyboard.js`, `headset.js`, `headset-audio.js`, `macros.js`, `profiles.js`, `tester.js` |
 | `app/renderer/data/` | Tables taken from M HUB: mouse button functions, the UT98 key layout, and the device catalog |
 | `app/renderer/device-images.js` | Finds the picture and colours of a device in `data/device-catalog.js` |
 | `app/renderer/assets/devices/generic/` | Generic mouse, keyboard and receiver icons, shown when a device has no picture or the picture cannot be downloaded |
