@@ -1,9 +1,9 @@
 import { GenericDriver } from './base.js';
 import { G3V2Driver } from './g3v2.js';
 import { SinowealthKeyboardDriver } from './sinowealth.js';
-import { HeadsetDriver } from './headset.js';
+import { HeadsetDriver, McHeadsetDriver } from './headset.js';
 
-const DRIVERS = [G3V2Driver, SinowealthKeyboardDriver, HeadsetDriver];
+const DRIVERS = [G3V2Driver, SinowealthKeyboardDriver, McHeadsetDriver, HeadsetDriver];
 
 // Recebe todas as interfaces HID de um aparelho físico e devolve o driver certo.
 export function createDriver(devices) {

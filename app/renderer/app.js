@@ -2,7 +2,7 @@ import { icon, batteryIcon } from './icons.js';
 import { mouseRender, keyboardRender, receiverRender } from './renders.js';
 import { createDriver } from './drivers/index.js';
 import { mousePane, bindMousePane } from './views/mouse.js';
-import { headsetPane, bindHeadsetPane } from './views/headset.js';
+import { headsetPane, bindHeadsetPane, headsetTabs } from './views/headset.js';
 import { profilesSidebar, bindProfilesSidebar } from './views/profiles.js';
 import { overviewPane, bindOverview } from './views/overview.js';
 import { testerPage, bindTester, TESTER_ICON } from './views/tester.js';
@@ -278,7 +278,7 @@ function renderDevice() {
   const item = logicalDevices().find((x) => x.id === state.current);
   if (!item) { state.view = 'home'; return renderHome(); }
   const { drv, st } = item;
-  const tabs = TABS[drv.kind] || TABS.mouse;
+  const tabs = drv.kind === 'headset' ? headsetTabs(drv) : TABS[drv.kind] || TABS.mouse;
   const modeName = { wired: t('mode.wiredUsb'), '2.4g': t('mode.24g'), bt: 'Bluetooth' }[st.mode] || t('common.unknown');
   let pane;
   if (state.tab === 'overview') {

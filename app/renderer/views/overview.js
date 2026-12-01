@@ -116,13 +116,17 @@ function keyboardBody(ctx, item) {
 function headsetBody(ctx, item) {
   const { st, drv } = ctx;
   const s = st.settings;
+  const c = drv.caps;
   if (!s) return `<div class="ov-wait">${t(st.online === false ? 'hs.off' : 'hs.reading')}</div>`;
-  const off = autoOffMin(s.autoOff);
+  const off = autoOffMin(drv, s.autoOff);
+  const offVal = s.autoOff == null ? '--' : off === 0 ? '∞' : off ?? '--';
+  const tab = c.onboardEq ? 'eq' : 'perf';
   return `
-    ${tile({ tab: 'perf', ic: 'perf', label: t('hs.eq'), value: `<span class="ov-word">${eqName(s.eq)}</span>`, foot: t('hs.eqFoot') })}
-    ${drv.model.turbo ? tile({ tab: 'perf', ic: 'moon', label: t('hs.autoOff'), value: off ?? '--', unit: off ? 'min' : '', foot: t('hs.autoOffFoot') }) : ''}
-    ${drv.model.turbo ? tile({ tab: 'perf', ic: 'info', label: t('hs.prompt'), value: s.prompt ?? '--', unit: '/16', foot: '' }) : ''}
-    ${specs([[t('ov.model'), st.name || drv.name], ['Firmware', st.firmware], [t('ov.receiver'), st.receiverFirmware], ['USB', `${drv.productName} · ${item.key}`]])}`;
+    ${c.eqPreset || c.onboardEq ? tile({ tab, ic: 'perf', label: t(c.onboardEq ? 'hs.eqActive' : 'hs.eq'), value: `<span class="ov-word">${esc(eqName(drv, s, s.eq))}</span>`, foot: t('hs.eqFoot') }) : ''}
+    ${c.autoOff ? tile({ tab: 'perf', ic: 'moon', label: t('hs.autoOff'), value: offVal, unit: off ? 'min' : '', foot: t('hs.autoOffFoot') }) : ''}
+    ${c.prompt ? tile({ tab: 'perf', ic: 'info', label: t('hs.prompt'), value: s.prompt ?? '--', unit: '/16', foot: '' }) : ''}
+    ${c.note ? `<p class="hs-note">${t(c.note)}</p>` : ''}
+    ${specs([[t('ov.model'), st.name || drv.name], ['Firmware', st.firmware], ...(c.receiver ? [[t('ov.receiver'), st.receiverFirmware]] : []), ['USB', `${drv.productName} · ${item.key}`]])}`;
 }
 
 export function overviewPane(ctx, item) {
