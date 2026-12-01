@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
-const { AudioManager } = require('./audio');
+const { AudioManager, readCapped } = require('./audio');
 
 // userData fixo em ~/.config/mhub-linux (definido antes do setName, que mudaria a pasta);
 // o nome "OpenMHub" aparece nas notificações. A classe da janela é "mhub-linux", igual ao .desktop.
@@ -121,8 +121,7 @@ async function downloadImage(src, file) {
   const res = await net.fetch(src, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(60000) });
   const type = res.headers.get('content-type') || '';
   if (!res.ok || !type.startsWith('image/')) throw new Error(`${res.status} ${type}`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > IMG_MAX) throw new Error('imagem grande demais');
+  const buf = await readCapped(res, IMG_MAX);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.part`;
   fs.writeFileSync(tmp, buf);
@@ -153,7 +152,9 @@ async function serveImage(req) {
 }
 
 // ---------- Início automático ----------
-const autostartFile = () => path.join(app.getPath('home'), '.config', 'autostart', 'mhub-linux.desktop');
+// Mesma pasta que o install.sh limpa ao desinstalar (respeita XDG_CONFIG_HOME).
+const configHome = () => process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config');
+const autostartFile = () => path.join(configHome(), 'autostart', 'mhub-linux.desktop');
 
 function applyAutostart() {
   const file = autostartFile();
@@ -186,7 +187,7 @@ const HYPR_MARK = 'mhub-linux-autostart';
 
 function hyprConfig() {
   if (process.env.MHUB_HYPR_CONF) return process.env.MHUB_HYPR_CONF;
-  const dir = path.join(process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config'), 'hypr');
+  const dir = path.join(configHome(), 'hypr');
   // Com hyprland.lua presente o Hyprland usa ele no lugar do hyprland.conf.
   return ['hyprland.lua', 'hyprland.conf'].map((f) => path.join(dir, f)).find((f) => fs.existsSync(f)) || null;
 }
@@ -210,7 +211,12 @@ function applyHyprAutostart(enabled, exec) {
   if (next === text) return;
   const bak = `${file}.mhub-bak`;
   if (!fs.existsSync(bak)) fs.copyFileSync(file, bak);
-  fs.writeFileSync(file, next); // no lugar, para manter links simbólicos de dotfiles
+  // Grava no arquivo real (o link de um gerenciador de dotfiles continua apontando para ele), de forma atômica:
+  // uma queda no meio não deixa o config do Hyprland vazio.
+  const real = fs.realpathSync(file);
+  const tmp = `${real}.mhub-tmp`;
+  fs.writeFileSync(tmp, next, { mode: fs.statSync(real).mode });
+  fs.renameSync(tmp, real);
 }
 
 // ---------- WebHID ----------

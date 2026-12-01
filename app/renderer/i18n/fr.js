@@ -594,6 +594,8 @@ export default {
   'hs.factoryQ': 'Le mode sonore, l’arrêt automatique et le volume des signaux reviennent aux valeurs par défaut.',
   'hs.reading': 'Lecture du casque…',
   'hs.off': 'Le casque est éteint ou en veille. Allumez-le pour voir ses réglages.',
+  'hs.audioStartFail': 'Les effets audio du {name} n’ont pas démarré. Vérifiez que PipeWire tourne et réessayez.',
+  'hs.audioRetry': 'Réessayer',
   'hs.dockOnDesc': 'Allume ou éteint les lumières de la base de charge.',
   'hs.dockModeDesc': 'Lu sur la base elle-même. L’effet musique, que l’app officielle génère sur le PC, n’est pas encore disponible.',
   'hs.dock.0': 'Fixe',

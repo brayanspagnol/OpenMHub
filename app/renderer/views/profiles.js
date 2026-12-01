@@ -96,12 +96,16 @@ export function bindProfilesSidebar(root, ctx) {
   trackEdits(ctx.drv, ad, load, save);
 
   // Fecha o menu ao clicar fora.
+  // Um listener por vez: cada redesenho com o menu aberto trocava por um novo sem tirar o anterior.
+  if (ui.menuOff) { document.removeEventListener('pointerdown', ui.menuOff, true); ui.menuOff = null; }
   if (ui.menu != null) {
     const off = (e) => {
       if (e.target.closest?.('.pf-menu, [data-pf="menu"]')) return;
       document.removeEventListener('pointerdown', off, true);
+      ui.menuOff = null;
       if (ui.menu != null) { ui.menu = null; redraw(); }
     };
+    ui.menuOff = off;
     document.addEventListener('pointerdown', off, true);
   }
 

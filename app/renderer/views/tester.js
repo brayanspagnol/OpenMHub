@@ -355,7 +355,7 @@ export function bindTester(root) {
   const zone = (b) => pad.querySelector(`.tt-mz[data-b="${b}"]`);
   const ctr = (b) => el.querySelector(`.tt-ctr[data-b="${b}"]`);
   const M = { count: {}, dbl: 0, dblBy: {}, lastDown: {}, held: new Set(), wheel: { up: 0, down: 0 }, clicks: [], cpsMax: 0, minInt: null, minBtn: null };
-  let thr = store.get('tester.dblMs', 80);
+  let thr = Math.min(200, Math.max(20, Number(store.get('tester.dblMs', 80)) || 80)); // limites do slider
 
   function ripple(e, b) {
     if (reduce) return;

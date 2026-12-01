@@ -40,7 +40,8 @@ export function audioPane(ctx) {
   const { ui, drv } = ctx;
   const a = ui.hsAudio;
   if (!a) { load(ctx); return `<div class="ov-wait">${t('hs.audioReading')}</div>`; }
-  if (a.unavailable || a.error) return `<div class="ov-wait">${esc(a.error || t('hs.audioNoApp'))}</div>`;
+  if (a.unavailable) return `<div class="ov-wait">${t('hs.audioNoApp')}</div>`;
+  if (a.error) return `<div class="ov-wait">${esc(a.error)} <button class="btn-white" data-act="hs-a-retry">${t('hs.audioRetry')}</button></div>`;
   if (!a.pipewire) return `<div class="ov-wait">${t('hs.audioNoPw')}</div>`;
   const c = a.config;
   const noCard = !a.device?.sink;
@@ -77,6 +78,7 @@ export function audioPane(ctx) {
 export function bindAudioPane(root, ctx) {
   const { ui, drv } = ctx;
   const a = ui.hsAudio;
+  root.querySelector('[data-act="hs-a-retry"]')?.addEventListener('click', () => { ui.hsAudio = null; ctx.rerender(); });
   if (!a?.config) return;
   const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, () => fn(el)));
   const save = (patch) => {
@@ -87,7 +89,7 @@ export function bindAudioPane(root, ctx) {
       // Falha de verdade (ex.: o download do HRTF): a tela volta ao valor anterior em vez de mostrar o que não valeu.
       try { r = await window.mhub.audio.set(ref(drv), a.config); } catch (err) { a.config = prev; throw err; }
       // Sem o headset ou sem PipeWire a escolha fica salva e vale quando ele aparecer; só avisa.
-      if (r && r.ok === false) throw new Error(t(r.reason === 'no-pipewire' ? 'hs.audioNoPw' : 'hs.audioNoCard', { name: drv.name }));
+      if (r && r.ok === false) throw new Error(t({ 'no-pipewire': 'hs.audioNoPw', 'start-failed': 'hs.audioStartFail' }[r.reason] || 'hs.audioNoCard', { name: drv.name }));
       if (patch.surround) a.hrtf = true;
     });
   };

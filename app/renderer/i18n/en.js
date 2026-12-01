@@ -594,6 +594,8 @@ export default {
   'hs.factoryQ': 'Sound mode, auto power-off and prompt volume go back to their defaults.',
   'hs.reading': 'Reading the headset…',
   'hs.off': 'The headset is off or asleep. Turn it on to see its settings.',
+  'hs.audioStartFail': 'The audio effects for the {name} did not start. Check that PipeWire is running and try again.',
+  'hs.audioRetry': 'Try again',
   'hs.dockOnDesc': 'Turn the charging base lights on or off.',
   'hs.dockModeDesc': 'Read from the base itself. The music effect, which the official app drives from the PC, is not available yet.',
   'hs.dock.0': 'Steady',

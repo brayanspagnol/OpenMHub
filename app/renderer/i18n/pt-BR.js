@@ -594,6 +594,8 @@ export default {
   'hs.factoryQ': 'O modo de som, o desligamento automático e o volume dos avisos voltam ao padrão.',
   'hs.reading': 'Lendo o headset…',
   'hs.off': 'O headset está desligado ou em repouso. Ligue-o para ver os ajustes.',
+  'hs.audioStartFail': 'Os efeitos de áudio do {name} não subiram. Confira se o PipeWire está rodando e tente de novo.',
+  'hs.audioRetry': 'Tentar de novo',
   'hs.dockOnDesc': 'Liga ou desliga as luzes da base de carregamento.',
   'hs.dockModeDesc': 'Lido da própria base. O efeito de música, que o app oficial gera no PC, ainda não está disponível.',
   'hs.dock.0': 'Fixa',

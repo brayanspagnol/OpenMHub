@@ -293,7 +293,12 @@ export function lightProgram(light) {
 // O headset não devolve as luzes atuais: guarda a última escolha por aparelho.
 const LIGHT_KEY = (id) => `mhub_headset_light_${id}`;
 function loadLight(id) {
-  try { return JSON.parse(localStorage.getItem(LIGHT_KEY(id))) || null; } catch { return null; }
+  let l;
+  try { l = JSON.parse(localStorage.getItem(LIGHT_KEY(id))); } catch { return null; }
+  // Vai para atributos de estilo na tela: só cores #RRGGBB e campos conhecidos.
+  if (!l || typeof l !== 'object' || !Object.hasOwn(LIGHT_MODES, l.mode)) return null;
+  const colors = Array.isArray(l.colors) && l.colors.length === LIGHT_PALETTE.length && l.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? l.colors : LIGHT_PALETTE;
+  return { enabled: !!l.enabled, mode: l.mode, speed: clamp(Number(l.speed) || 50, 10, 100), colors, colorIndex: clamp(Number(l.colorIndex) || 0, 0, colors.length - 1) };
 }
 function saveLight(id, light) {
   try { localStorage.setItem(LIGHT_KEY(id), JSON.stringify(light)); } catch { /* sem armazenamento */ }

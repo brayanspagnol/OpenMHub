@@ -594,6 +594,8 @@ export default {
   'hs.factoryQ': 'El modo de sonido, el apagado automático y el volumen de los avisos vuelven a sus valores predeterminados.',
   'hs.reading': 'Leyendo los auriculares…',
   'hs.off': 'Los auriculares están apagados o en reposo. Enciéndelos para ver sus ajustes.',
+  'hs.audioStartFail': 'Los efectos de audio de {name} no se iniciaron. Comprueba que PipeWire esté en ejecución e inténtalo de nuevo.',
+  'hs.audioRetry': 'Reintentar',
   'hs.dockOnDesc': 'Enciende o apaga las luces de la base de carga.',
   'hs.dockModeDesc': 'Leído de la propia base. El efecto de música, que la app oficial genera en el PC, aún no está disponible.',
   'hs.dock.0': 'Fija',

@@ -285,8 +285,13 @@ export function mouseMacroAdapter(ctx, keys, sel) {
         if (k.code1 > idx) return { ...k, code1: k.code1 - 1 };
         return { ...k };
       });
-      if (next.some((k, b) => JSON.stringify(k) !== JSON.stringify(old[b]))) await drv.writeKeys(next);
-      await drv.writeMacros(toDevice(list));
+      const changed = next.some((k, b) => JSON.stringify(k) !== JSON.stringify(old[b]));
+      if (changed) await drv.writeKeys(next);
+      // Sem isso, uma falha aqui deixava os botões da macro seguinte rodando a macro apagada.
+      try { await drv.writeMacros(toDevice(list)); } catch (err) {
+        if (changed) await drv.writeKeys(old.map((k) => ({ ...k }))).catch(() => {});
+        throw err;
+      }
     },
     boundIndex: cur && cur.type === MACRO_TYPE ? cur.code1 : -1,
     canBind: sel !== 0,

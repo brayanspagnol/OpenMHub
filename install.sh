@@ -89,6 +89,8 @@ as_root() {
 }
 
 running_pattern() { echo "electron.*$dest/app"; }
+# Troca a linha Exec= de um .desktop. Via ENVIRON, sem passar o caminho por sed nem pelo awk -v.
+set_exec() { EXEC="$2" awk '/^Exec=/ { print ENVIRON["EXEC"]; next } { print }' "$1"; }
 
 # ---------- Estado ----------
 if [ "$action" = status ]; then
@@ -158,7 +160,7 @@ if [ "$action" = uninstall ]; then
     rm -rf "$config/mhub-linux"
     if [ -f "$rule" ]; then
       step udev run "$(L 'Removendo a regra udev' 'Removing the udev rule' 'Eliminando la regla udev' 'Suppression de la règle udev')"
-      if as_root "rm -f '$rule' && udevadm control --reload" "$(L 'remover a regra udev de /etc/udev/rules.d' 'remove the udev rule from /etc/udev/rules.d' 'eliminar la regla udev de /etc/udev/rules.d' 'supprimer la règle udev de /etc/udev/rules.d')"; then
+      if as_root 'rm -f "$1" && udevadm control --reload' "$(L 'remover a regra udev de /etc/udev/rules.d' 'remove the udev rule from /etc/udev/rules.d' 'eliminar la regla udev de /etc/udev/rules.d' 'supprimer la règle udev de /etc/udev/rules.d')" "$rule"; then
         step udev ok "$(L 'Regra udev removida' 'udev rule removed' 'Regla udev eliminada' 'Règle udev supprimée')"
       else
         step udev fail "$(L 'Não foi possível remover' "Couldn't remove" 'No se pudo eliminar' 'Impossible de supprimer') $rule"
@@ -189,7 +191,7 @@ if [ "$action" = uninstall ]; then
   rm -f "$config/autostart/mhub-linux.desktop"
   # Linha marcada que o app põe no config do Hyprland (ver applyAutostart em app/main.js).
   for f in "${MHUB_HYPR_CONF:-}" "$config/hypr/hyprland.conf" "$config/hypr/hyprland.lua"; do
-    [ -n "$f" ] && [ -f "$f" ] && grep -q 'mhub-linux-autostart$' "$f" && sed -i --follow-symlinks '/mhub-linux-autostart$/d' "$f" || true
+    [ -n "$f" ] && [ -f "$f" ] && grep -q 'mhub-linux-autostart[[:space:]]*$' "$f" && sed -i --follow-symlinks '/mhub-linux-autostart[[:space:]]*$/d' "$f" || true
   done
   step autostart ok "$(L 'Início automático removido' 'Launch at login removed' 'Inicio automático eliminado' 'Lancement au démarrage supprimé')"
 
@@ -217,11 +219,15 @@ elif command -v pacman >/dev/null 2>&1; then
   if as_root "pacman -S --needed --noconfirm electron42" "$(L 'instalar o pacote electron42 com o pacman' 'install the electron42 package with pacman' 'instalar el paquete electron42 con pacman' 'installer le paquet electron42 avec pacman')"; then
     step electron ok "$(L 'electron42 instalado' 'electron42 installed' 'electron42 instalado' 'electron42 installé')"
   else
-    step electron fail "$(L 'Não foi possível instalar o electron42. Rode' "Couldn't install electron42. Run" 'No se pudo instalar electron42. Ejecuta' 'Impossible d’installer electron42. Lancez '): sudo pacman -Syu electron42"
-    exit 1
+    # Plano B: o repositório não tem o electron42 (Arch ARM, Manjaro atrasado) ou o pacman falhou: baixa o oficial.
+    step electron run "$(L 'electron42 indisponível pelo pacman; baixando o Electron oficial' 'electron42 not available through pacman; downloading the official Electron' 'electron42 no disponible con pacman; descargando el Electron oficial' 'electron42 indisponible via pacman ; téléchargement de l’Electron officiel')"
+    need_download=1
   fi
 else
-  # Outras distribuições: Electron oficial do GitHub dentro de $dest, conferido pelo SHA256 abaixo.
+  need_download=1
+fi
+if [ "${need_download:-0}" = 1 ]; then
+  # Electron oficial do GitHub, conferido pelo SHA256 abaixo e instalado pelo root em $sysdir.
   case "$(uname -m)" in
     x86_64) earch=x64; esum=46fc1cd5d70de57c372fbc0f36870c4c4d80b127a0d452d80bd577c5a7d39b7d ;;
     aarch64) earch=arm64; esum=1064e5cc5aa6490bb094b5e665cad4c8d520dcd4d52581ad68877793199fb903 ;;
@@ -234,6 +240,7 @@ else
   else
     step electron run "$(L 'Baixando o Electron' 'Downloading Electron' 'Descargando Electron' 'Téléchargement d’Electron') $electron_version (~110 MB)"
     zip="$(mktemp "${TMPDIR:-/tmp}/mhub-electron.XXXXXX")"
+    trap 'rm -f "$zip"' EXIT # sem isso, uma falha no meio deixava ~110 MB no /tmp
     url="https://github.com/electron/electron/releases/download/v$electron_version/electron-v$electron_version-linux-$earch.zip"
     if command -v curl >/dev/null 2>&1; then get() { curl -fsSL -o "$zip" "$url"; }; else get() { wget -qO "$zip" "$url"; }; fi
     if ! get || [ "$(sha256sum "$zip" | cut -d' ' -f1)" != "$esum" ]; then
@@ -279,12 +286,12 @@ install -Dm755 "$src/packaging/askpass.py" "$dest/packaging/askpass.py"
 install -Dm644 "$src/udev/70-mhub-linux.rules" "$dest/udev/70-mhub-linux.rules"
 mkdir -p "$bin"
 rm -f "$launcher" # se for link (ex.: para o mhub-linux do repositório), não escreve através dele
-cat > "$launcher" <<LAUNCHER
-#!/usr/bin/env bash
-# Lançador do OpenMHub (instalado por install.sh).
-export MHUB_LAUNCHER="$launcher"
-exec env -u ELECTRON_RUN_AS_NODE "$electron" "$dest/app" "\$@"
-LAUNCHER
+# %q: caminhos com espaço, aspas ou $ continuam valendo dentro do script gerado.
+{
+  printf '#!/usr/bin/env bash\n# Lançador do OpenMHub (instalado por install.sh).\n'
+  printf 'export MHUB_LAUNCHER=%q\n' "$launcher"
+  printf 'exec env -u ELECTRON_RUN_AS_NODE %q %q "$@"\n' "$electron" "$dest/app"
+} > "$launcher"
 chmod +x "$launcher"
 step app ok "App $version $(L em in en dans) ${dest/#$HOME/\~}"
 
@@ -296,7 +303,7 @@ install -Dm644 "$src/app/assets/icon.svg" "$icons/scalable/apps/mhub-linux.svg"
 command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t "$icons" 2>/dev/null || true
 apps="$data/applications"
 mkdir -p "$apps"
-sed "s|^Exec=.*|Exec=$launcher|" "$src/packaging/mhub-linux.desktop" > "$apps/mhub-linux.desktop"
+set_exec "$src/packaging/mhub-linux.desktop" "Exec=\"$launcher\"" > "$apps/mhub-linux.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$apps" || true
 auto="$config/autostart/mhub-linux.desktop"
 if [ -n "$autostart" ]; then
@@ -308,7 +315,8 @@ if [ -n "$autostart" ]; then
   fi
 else
   # Atualiza o atalho de início automático, se já estiver ligado.
-  [ -f "$auto" ] && sed -i --follow-symlinks "s|^Exec=.*|Exec=\"$launcher\" --hidden|" "$auto"
+  # cat > grava através de um link (gerenciador de dotfiles) em vez de trocá-lo por um arquivo.
+  if [ -f "$auto" ]; then new=$(set_exec "$auto" "Exec=\"$launcher\" --hidden") && printf '%s\n' "$new" > "$auto"; fi
   step shortcut ok "$(L 'Atalho "OpenMHub" no menu de aplicativos' '"OpenMHub" shortcut in the applications menu' 'Acceso directo “OpenMHub” en el menú de aplicaciones' 'Raccourci « OpenMHub » dans le menu des applications')"
 fi
 
@@ -317,8 +325,7 @@ if [ -f "$rule" ] && cmp -s "$rule" "$src/udev/70-mhub-linux.rules"; then
   step udev skip "$(L 'Regra udev já instalada' 'udev rule already installed' 'La regla udev ya está instalada' 'Règle udev déjà installée')"
 else
   step udev run "$(L 'Instalando a regra udev (pede a senha de administrador)' 'Installing the udev rule (asks for the administrator password)' 'Instalando la regla udev (pide la contraseña de administrador)' 'Installation de la règle udev (mot de passe administrateur requis)')"
-  cmd="install -Dm644 '$src/udev/70-mhub-linux.rules' '$rule' && udevadm control --reload && udevadm trigger --subsystem-match=hidraw"
-  if as_root "$cmd" "$(L 'copiar a regra udev para /etc/udev/rules.d, que libera o acesso aos dispositivos MCHOSE' 'copy the udev rule to /etc/udev/rules.d, which grants access to MCHOSE devices' 'copiar la regla udev a /etc/udev/rules.d, que da acceso a los dispositivos MCHOSE' 'copier la règle udev dans /etc/udev/rules.d, ce qui donne accès aux périphériques MCHOSE')"; then
+  if as_root 'install -Dm644 "$1" "$2" && udevadm control --reload && udevadm trigger --subsystem-match=hidraw' "$(L 'copiar a regra udev para /etc/udev/rules.d, que libera o acesso aos dispositivos MCHOSE' 'copy the udev rule to /etc/udev/rules.d, which grants access to MCHOSE devices' 'copiar la regla udev a /etc/udev/rules.d, que da acceso a los dispositivos MCHOSE' 'copier la règle udev dans /etc/udev/rules.d, ce qui donne accès aux périphériques MCHOSE')" "$src/udev/70-mhub-linux.rules" "$rule"; then
     step udev ok "$(L 'Regra udev instalada' 'udev rule installed' 'Regla udev instalada' 'Règle udev installée')"
   else
     step udev fail "$(L 'Regra udev não instalada; o app não vai achar os dispositivos. Rode depois' "udev rule not installed; the app won't find your devices. Run later" 'Regla udev no instalada; la aplicación no encontrará los dispositivos. Ejecuta más tarde' 'Règle udev non installée ; l’application ne trouvera pas vos périphériques. Lancez plus tard '): sudo install -Dm644 '$dest/udev/70-mhub-linux.rules' $rule && sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw"
