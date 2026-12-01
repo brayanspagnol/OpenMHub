@@ -2,6 +2,7 @@
 // O primeiro item da lista (fixo) é a configuração que já está no aparelho; os perfis são cópias.
 // Cada tipo de aparelho tem um adaptador: { kind, model, storageKey, snapshot(drv), apply(drv, data), same(a, b) }.
 import { getMacros, itemsToActions } from './views/macros.js';
+import { MACRO_MAX } from './drivers/g3v2.js';
 import { t } from './i18n.js';
 
 export const MAX_PROFILES = 6;
@@ -88,6 +89,32 @@ const pickConfig = (c) => Object.fromEntries(CONFIG_FIELDS.map((k) => [k, k === 
 const pickKeys = (keys) => keys.map((k) => ({ type: k.type, code1: k.code1, code2: k.code2, code3: k.code3 }));
 const macroKey = (drv) => `mhub.macros.${drv.identity || drv.productId}`;
 
+// Um perfil importado vai direto para o flash do aparelho: tudo é conferido antes (inteiros nas faixas que o aparelho aceita).
+const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const byte = (v) => int(v, 0, 255);
+const LEFT_CLICK = (k) => k?.type === 32 && k?.code1 === 1;
+const ITEM_OK = {
+  key: (x) => byte(x.code) && typeof x.down === 'boolean',
+  mouse: (x) => byte(x.btn) && typeof x.down === 'boolean',
+  wheel: (x) => typeof x.up === 'boolean',
+  delay: (x) => int(x.ms, 1, 16000),
+};
+const validMacros = (list) => list === undefined || (Array.isArray(list) && list.length <= MACRO_MAX && list.every((m) =>
+  m && typeof m.name === 'string' && m.name.length <= 20 && byte(m.type) && Array.isArray(m.items)
+  && m.items.every((x) => x && Object.hasOwn(ITEM_OK, x.t) && ITEM_OK[x.t](x))));
+function validMouse(d, drv) {
+  const c = d.config;
+  const range = drv.model?.dpi || { min: 50, max: 50000 };
+  return !!c && int(c.rateIdx, 0, 3) && int(c.dpiCount, 1, 6) && int(c.dpiIndex, 0, c.dpiCount - 1)
+    && Array.isArray(c.dpis) && c.dpis.length >= 1 && c.dpis.length <= 6 && c.dpis.every((v) => int(v, range.min, range.max))
+    && ['scroll', 'lod', 'sensor', 'debounce', 'sleep', 'highspeed', 'angle'].every((k) => byte(c[k]))
+    && Array.isArray(d.keys) && d.keys.length === 5 && d.keys.every((k) => k && ['type', 'code1', 'code2', 'code3'].every((f) => byte(k[f])))
+    // O botão esquerdo só pode deixar de clicar se já estava assim no aparelho (a interface pede confirmação para isso).
+    && (LEFT_CLICK(d.keys[0]) || JSON.stringify(pickKeys([d.keys[0]])[0]) === JSON.stringify(pickKeys(drv.keys || [])[0]))
+    && validMacros(d.macros);
+}
+const sameShape = (a, ref) => Array.isArray(a) && Array.isArray(ref) && a.length === ref.length && a.every(byte);
+
 const mouseAdapter = (drv) => ({
   kind: 'mouse',
   model: drv.name,
@@ -101,7 +128,7 @@ const mouseAdapter = (drv) => ({
     if (macros.length && !macros.some((m) => m.unknown)) data.macros = clone(macros);
     return data;
   },
-  valid: (d) => !!(d.config && Array.isArray(d.config.dpis) && Array.isArray(d.keys) && d.keys.length === 5),
+  valid: (d) => validMouse(d, drv),
   same: (a, b) => eqJson(a.config, b.config) && eqJson(a.keys, b.keys) && (!a.macros || !b.macros || eqJson(a.macros, b.macros)),
   // Grava só o que difere e confere lendo de volta.
   async apply(data) {
@@ -154,8 +181,10 @@ const keyboardAdapter = (drv) => ({
     const raw = rawOf(drv);
     return raw && { format: 'raw', ...raw };
   },
+  // O formato do driver é conferido byte a byte pelo importConfig; o cru tem de ter o tamanho dos blocos lidos do teclado.
   valid: (d) => (d.format === 'driver' ? !!d.config
-    : d.format === 'raw' && Array.isArray(d.perf) && Array.isArray(d.light) && Array.isArray(d.diy) && Array.isArray(d.keys?.[0]) && Array.isArray(d.keys?.[1])),
+    : d.format === 'raw' && sameShape(d.perf, drv.perfRaw) && sameShape(d.light, drv.lightRaw) && sameShape(d.diy, drv.diyRaw)
+      && sameShape(d.keys?.[0], drv.keysRaw?.[0]) && sameShape(d.keys?.[1], drv.keysRaw?.[1])),
   same: (a, b) => eqJson(a, b),
   async apply(data) {
     if (!drv.kb) throw new Error(t('pf.kbNotRead'));

@@ -76,7 +76,8 @@ export class HeadsetDriver extends HidDriver {
     this.kind = 'headset';
     this.spec = m;
     this.name = m.name;
-    this.identity = 'mchose-headset-' + this.name.toLowerCase().replace(/\s+/g, '-');
+    // "+" vira "-plus" para o V9 TURBO+ não colidir com o V9 TURBO; o resto que não é letra/número vira "-".
+    this.identity = 'mchose-headset-' + this.name.toLowerCase().replace(/\+/g, '-plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     this.firmware = null;
     this.receiverFirmware = null;
     this.p8 = m.p8 ?? (m.family === 'turbo');
@@ -156,7 +157,10 @@ export class HeadsetDriver extends HidDriver {
     return { name: this.name, mode: wired ? 'wired' : '2.4g', via: t(wired ? 'via.cable' : 'via.receiver') };
   }
 
+  // A versão não muda com o aparelho ligado: no máximo 3 tentativas, sem repetir a cada leitura para sempre.
   async readFirmware() {
+    this.fwTries = (this.fwTries || 0) + 1;
+    if (this.fwTries > 3) return;
     if (!this.firmware) this.firmware = await this.readVersion(0);
     if (!this.receiverFirmware && this.caps.receiver) this.receiverFirmware = await this.readVersion(1);
   }
@@ -289,7 +293,12 @@ export function lightProgram(light) {
 // O headset não devolve as luzes atuais: guarda a última escolha por aparelho.
 const LIGHT_KEY = (id) => `mhub_headset_light_${id}`;
 function loadLight(id) {
-  try { return JSON.parse(localStorage.getItem(LIGHT_KEY(id))) || null; } catch { return null; }
+  let l;
+  try { l = JSON.parse(localStorage.getItem(LIGHT_KEY(id))); } catch { return null; }
+  // Vai para atributos de estilo na tela: só cores #RRGGBB e campos conhecidos.
+  if (!l || typeof l !== 'object' || !Object.hasOwn(LIGHT_MODES, l.mode)) return null;
+  const colors = Array.isArray(l.colors) && l.colors.length === LIGHT_PALETTE.length && l.colors.every((c) => /^#[0-9a-f]{6}$/i.test(c)) ? l.colors : LIGHT_PALETTE;
+  return { enabled: !!l.enabled, mode: l.mode, speed: clamp(Number(l.speed) || 50, 10, 100), colors, colorIndex: clamp(Number(l.colorIndex) || 0, 0, colors.length - 1) };
 }
 function saveLight(id, light) {
   try { localStorage.setItem(LIGHT_KEY(id), JSON.stringify(light)); } catch { /* sem armazenamento */ }

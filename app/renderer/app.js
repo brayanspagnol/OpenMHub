@@ -378,16 +378,21 @@ function syncStatus(key, drv) {
 
 function ctxFor(item) {
   const { key, id, drv, st } = item;
-  const run = async (fn, okMsg) => {
-    try {
-      await fn();
-      syncStatus(key, drv);
-      toast(okMsg);
-    } catch (err) {
-      console.warn(err);
-      toast(t('common.saveFailed', { err: err.message || err }), true);
-    }
-    render(true);
+  // Uma gravação por aparelho de cada vez: duas mudanças seguidas não se desfazem no flash.
+  const run = (fn, okMsg) => {
+    drv.queue = (drv.queue || Promise.resolve()).then(async () => {
+      try {
+        await fn();
+        drv.editSeq = (drv.editSeq || 0) + 1;
+        syncStatus(key, drv);
+        toast(okMsg);
+      } catch (err) {
+        console.warn(err);
+        toast(t('common.saveFailed', { err: err.message || err }), true);
+      }
+      render(true);
+    });
+    return drv.queue;
   };
   return {
     drv, st, ui: uiFor(id), id, color: colorOf(id),
@@ -484,7 +489,7 @@ function render(force = false) {
   if (state.view === 'device') {
     const r = renderDevice();
     if (typeof r === 'string') { state.view = 'home'; return render(true); }
-    const dkey = `${esc(state.current)}|${state.tab}`;
+    const dkey = `${state.current}|${state.tab}`; // dataset.key já vem sem escape
     const page = view.querySelector('.dpage');
     const pane = page?.querySelector('.pane');
     if (page && page.dataset.key === dkey && !force) {

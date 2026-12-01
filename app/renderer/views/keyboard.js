@@ -311,18 +311,26 @@ function kbMacroAdapter(ctx) {
     save: (list) => drv.writeMacros(toKb(list)),
     // Teclas da macro apagada voltam ao padrão; as das seguintes acompanham a troca de índice.
     async remove(idx, list) {
+      const undo = []; // teclas como estavam, para voltar se a gravação das macros falhar
       for (const l of LAYERS) {
         const keys = st.kb.keys[l.id];
         if (!keys) continue;
         const changes = {};
+        const before = {};
         for (const [k, v] of Object.entries(keys)) {
           if (v[0] !== KB_MACRO_TYPE) continue;
           if (v[3] === idx) { const key = LAYOUT.find((x) => x.k === k); changes[k] = key ? defOf(key, l.id) : [0, 0, 0, 0]; }
           else if (v[3] > idx) changes[k] = macroKey(v[3] - 1, v[1]);
+          else continue;
+          before[k] = [...v];
         }
-        if (Object.keys(changes).length) await drv.writeKeys(changes, l.id);
+        if (Object.keys(changes).length) { await drv.writeKeys(changes, l.id); undo.push([before, l.id]); }
       }
-      await drv.writeMacros(toKb(list));
+      // Sem isso, uma falha aqui deixava as teclas da macro seguinte rodando a macro apagada.
+      try { await drv.writeMacros(toKb(list)); } catch (err) {
+        for (const [before, layer] of undo) await drv.writeKeys(before, layer).catch(() => {});
+        throw err;
+      }
     },
     boundIndex: cur && cur[0] === KB_MACRO_TYPE ? cur[3] : -1,
     canBind: !!sel && !LOCKED.includes(sel),

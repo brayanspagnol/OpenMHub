@@ -7,7 +7,7 @@
     <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/github/license/brayanspagnol/OpenMHub"></a>
     <img alt="Plataforma: Linux" src="https://img.shields.io/badge/platform-Linux-blue">
   </p>
-  <p><a href="README.md">Read in English</a></p>
+  <p><a href="README.md">English</a> · <strong>Português (Brasil)</strong> · <a href="README.pt-PT.md">Português (Portugal)</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.de.md">Deutsch</a> · <a href="README.it.md">Italiano</a> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ja.md">日本語</a></p>
 </div>
 
 ![Tela inicial do OpenMHub](docs/screenshots/home.png)
@@ -51,7 +51,7 @@ Outros aparelhos MCHOSE aparecem com a foto, mas sem bateria nem ajustes, até a
 Instalação rápida, em qualquer distribuição baseada em glibc (Arch, Debian, Ubuntu, Fedora, openSUSE…), x86-64 ou ARM:
 
 ```sh
-curl -fLo /tmp/OpenMHub-Installer.run https://github.com/brayanspagnol/OpenMHub/releases/latest/download/OpenMHub-Installer.run && sh /tmp/OpenMHub-Installer.run --yes
+f=$(mktemp) && curl -fLo "$f" https://github.com/brayanspagnol/OpenMHub/releases/latest/download/OpenMHub-Installer.run && sh "$f" --yes
 ```
 
 Ele pede a sua senha para instalar uma regra udev (para o app funcionar sem root) e, se precisar, o Electron 42: no Arch pelos repositórios, nas outras a versão oficial, conferida por SHA-256. O resto fica na sua pasta pessoal. Você também pode baixar o `OpenMHub-Installer.run` da [última release](../../releases/latest) e dar dois cliques. Para atualizar, rode um instalador mais novo; para desinstalar, rode de novo e clique em "Uninstall".

@@ -245,7 +245,26 @@ function findDevice(dump, vid, pid) {
   return { sink: pick('Audio/Sink'), source: pick('Audio/Source') };
 }
 
+// Saída/entrada padrão escolhida no sistema, pelo nome (ids do PipeWire são reaproveitados entre conexões).
+function defaultName(dump, kind) {
+  const meta = dump.find((o) => o.type === 'PipeWire:Interface:Metadata' && o.props?.['metadata.name'] === 'default');
+  return meta?.metadata?.find((m) => m.key === `default.configured.audio.${kind}`)?.value?.name ?? null;
+}
+
 const nodeId = (dump, name) => dump.find((o) => o.type === 'PipeWire:Interface:Node' && o.info?.props?.['node.name'] === name)?.id ?? null;
+
+// Lê a resposta inteira, mas para assim que passar de `max` bytes: uma resposta enorme não enche a memória.
+async function readCapped(res, max) {
+  if (Number(res.headers.get('content-length')) > max) throw new Error('download grande demais');
+  const parts = [];
+  let size = 0;
+  for await (const chunk of res.body) {
+    size += chunk.length;
+    if (size > max) throw new Error('download grande demais');
+    parts.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(parts);
+}
 
 class AudioManager {
   constructor(dir, dataDir = path.join(os.homedir(), '.local', 'share', 'mhub-linux')) {
@@ -256,11 +275,14 @@ class AudioManager {
     this.procs = new Map(); // identity -> { proc, shape, back, made }
     try { this.configs = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {}; } catch { /* primeiro uso */ }
     this.rnnoise = RNNOISE.find((p) => fs.existsSync(p)) || null;
+    // Processos de uma sessão que morreu sem fechar direito (kill, atualização) ainda seguram os nós: saem antes de tudo.
+    try { execFileSync('pkill', ['-f', `pipewire -c ${dir}/pipewire-`], { timeout: 2000 }); } catch { /* nenhum */ }
   }
 
   save() {
     fs.mkdirSync(this.dir, { recursive: true });
-    fs.writeFileSync(this.file, JSON.stringify(this.configs, null, 2));
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(this.configs, null, 2));
+    fs.renameSync(`${this.file}.tmp`, this.file); // atômico: queda no meio não apaga as configurações
   }
 
   async dump() {
@@ -275,7 +297,7 @@ class AudioManager {
     if (this.hrtfReady()) return;
     const res = await fetch(HRTF.url, { signal: AbortSignal.timeout(60000) });
     if (!res.ok) throw new Error(`HRTF: HTTP ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
+    const buf = await readCapped(res, 8 << 20); // o arquivo tem ~1 MB
     if (crypto.createHash('sha256').update(buf).digest('hex') !== HRTF.sha256) throw new Error('HRTF: arquivo diferente do esperado');
     fs.mkdirSync(path.dirname(this.hrtfPath), { recursive: true });
     fs.writeFileSync(`${this.hrtfPath}.tmp`, buf);
@@ -324,10 +346,19 @@ class AudioManager {
     const proc = spawn('pipewire', ['-c', file], { stdio: 'ignore' });
     proc.on('error', () => {});
     // Ids do headset para devolver a saída/entrada padrão quando os efeitos saírem.
-    const entry = { proc, shape, back: { sink: nodeId(dump, dev.sink), source: nodeId(dump, dev.source) }, made: {} };
+    // Para onde voltar quando os efeitos saírem: o padrão de antes (se não for um nó nosso de uma sessão anterior) ou o próprio headset.
+    const back = (kind, own) => { const was = defaultName(dump, kind); return was && !was.startsWith('openmhub-') ? was : own; };
+    const entry = { proc, shape, back: { sink: back('sink', dev.sink), source: back('source', dev.source) }, made: {} };
     this.procs.set(identity, entry);
-    if (c.output) entry.made.sink = await this.makeDefault(n.out);
-    if (mic) entry.made.source = await this.makeDefault(n.mic);
+    // made antes do await: se o app fechar enquanto espera, a restauração ainda acontece.
+    const want = [c.output && ['sink', n.out], mic && ['source', n.mic]].filter(Boolean);
+    for (const [kind, node] of want) {
+      entry.made[kind] = true;
+      if (!(await this.makeDefault(node))) {
+        await this.stop(identity);
+        return { ok: false, reason: 'start-failed' };
+      }
+    }
     return { ok: true };
   }
 
@@ -358,8 +389,9 @@ class AudioManager {
   // Volta saída/entrada padrão para o headset. Síncrono para também funcionar ao fechar o app.
   restore(entry) {
     for (const kind of ['sink', 'source']) {
-      if (!entry.made[kind] || entry.back[kind] == null) continue;
-      try { execFileSync('wpctl', ['set-default', String(entry.back[kind])], { timeout: 2000 }); } catch { /* headset já saiu */ }
+      if (!entry.made[kind] || !entry.back[kind]) continue;
+      // Pelo nome, como o wpctl set-default grava: não depende de um id que pode ter mudado.
+      try { execFileSync('pw-metadata', ['0', `default.configured.audio.${kind}`, JSON.stringify({ name: entry.back[kind] }), 'Spa:String:JSON'], { timeout: 2000, stdio: 'ignore' }); } catch { /* PipeWire fora */ }
     }
   }
 
@@ -375,7 +407,12 @@ class AudioManager {
   async sync(present) {
     const ids = new Set(present.map((h) => h.identity));
     for (const id of [...this.procs.keys()]) if (!ids.has(id)) await this.stop(id);
-    for (const h of present) if (this.configs[h.identity]) await this.apply(h).catch(() => {});
+    for (const h of present) {
+      if (!this.configs[h.identity]) continue;
+      const r = await this.apply(h).catch(() => null);
+      // A placa de som do headset pode aparecer no PipeWire um pouco depois do HID: tenta de novo uma vez.
+      if (r?.reason === 'no-device') setTimeout(() => this.apply(h).catch(() => {}), 2500);
+    }
   }
 
   stopAll() {
@@ -384,4 +421,4 @@ class AudioManager {
   }
 }
 
-module.exports = { AudioManager, buildConf, findDevice, outputParams, clean, names, EQ_HZ, DEFAULT_CONFIG, HRTF, LOUDNESS };
+module.exports = { AudioManager, readCapped, buildConf, findDevice, outputParams, clean, names, EQ_HZ, DEFAULT_CONFIG, HRTF, LOUDNESS };

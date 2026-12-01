@@ -174,6 +174,12 @@ async function run(ctx, fn, msg) {
   ctx.rerender();
 }
 
+// Macros gravadas pelo M HUB que o app não sabe ler viriam vazias numa regravação: pergunta antes.
+async function confirmWipe(ctx, list) {
+  const lost = list.filter((m) => m.unknown).map((m) => m.name);
+  if (lost.length && !(await ctx.confirm(t('mx.wipeTitle'), t('mx.wipeBody', { list: lost.join(', ') })))) throw new Error(t('mx.wipeCancel'));
+}
+
 /* ---------- Lista (genérica) ---------- */
 export function macroPanelHtml(ad, q = '') {
   const list = getMacros(ad.drv);
@@ -265,8 +271,12 @@ export function mouseMacroAdapter(ctx, keys, sel) {
       return Math.floor((MACRO_AREA - 68 - 4 * others) / 4);
     },
     read: () => readMouse(drv),
-    save: (list) => drv.writeMacros(toDevice(list)),
+    async save(list) {
+      await confirmWipe(ctx, list);
+      return drv.writeMacros(toDevice(list));
+    },
     async remove(idx, list) {
+      await confirmWipe(ctx, list);
       const old = (ctx.st.keys || drv.keys || DEFAULT_KEYS);
       // Botões da macro apagada voltam ao padrão; os das seguintes acompanham a troca de índice.
       const next = old.map((k, b) => {
@@ -275,8 +285,13 @@ export function mouseMacroAdapter(ctx, keys, sel) {
         if (k.code1 > idx) return { ...k, code1: k.code1 - 1 };
         return { ...k };
       });
-      if (next.some((k, b) => JSON.stringify(k) !== JSON.stringify(old[b]))) await drv.writeKeys(next);
-      await drv.writeMacros(toDevice(list));
+      const changed = next.some((k, b) => JSON.stringify(k) !== JSON.stringify(old[b]));
+      if (changed) await drv.writeKeys(next);
+      // Sem isso, uma falha aqui deixava os botões da macro seguinte rodando a macro apagada.
+      try { await drv.writeMacros(toDevice(list)); } catch (err) {
+        if (changed) await drv.writeKeys(old.map((k) => ({ ...k }))).catch(() => {});
+        throw err;
+      }
     },
     boundIndex: cur && cur.type === MACRO_TYPE ? cur.code1 : -1,
     canBind: sel !== 0,
@@ -361,12 +376,12 @@ export function openMacroEditor(ad, index) {
     const add = ed.recording ? '' : `<span class="mx-add" data-e="add-delay" data-i="${i}" title="${t('mx.insertDelay')}">${IC.plus}</span>`;
     if (it.t === 'delay') {
       const body = i === ed.editDelay
-        ? `<input class="mx-delay-in" data-e="delay-in" data-i="${i}" type="number" min="1" max="${DELAY_MAX}" value="${it.ms}">ms`
-        : `<b>${it.ms}</b>ms`;
+        ? `<input class="mx-delay-in" data-e="delay-in" data-i="${i}" type="number" min="1" max="${DELAY_MAX}" value="${Number(it.ms) || 0}">ms`
+        : `<b>${Number(it.ms) || 0}</b>ms`;
       return `<div class="mx-act delay ${sel}" data-e="pick" data-i="${i}">${IC.clock}${body}${del}${add}</div>`;
     }
     const dir = it.t === 'wheel' ? '' : `<span class="mx-dir ${it.down ? 'down' : 'up'}" data-e="flip" data-i="${i}" title="${t(it.down ? 'mx.press' : 'mx.release')}">${it.down ? IC.down : IC.up}</span>`;
-    return `<div class="mx-act ${it.t} ${it.down === false ? 'is-up' : ''} ${sel}" data-e="pick" data-i="${i}">${dir}<span class="mx-lbl">${esc(itemLabel(it))}</span>${del}${add}</div>`;
+    return `<div class="mx-act ${['key', 'mouse', 'wheel'].includes(it.t) ? it.t : ''} ${it.down === false ? 'is-up' : ''} ${sel}" data-e="pick" data-i="${i}">${dir}<span class="mx-lbl">${esc(itemLabel(it))}</span>${del}${add}</div>`;
   }
 
   function stepEdit() {
@@ -572,14 +587,14 @@ export function openMacroEditor(ad, index) {
     if (t.dataset.e === 'name') draw();
   });
   ov.addEventListener('keydown', (e) => {
-    const t = e.target;
+    const el = e.target;
     if (ed.recording) return;
-    if (t.dataset?.e === 'bigname' && e.key === 'Enter') {
-      const n = t.value.trim();
+    if (el.dataset?.e === 'bigname' && e.key === 'Enter') {
+      const n = el.value.trim();
       if (!n) return;
       if (nameTaken(n)) { ed.error = t('mx.nameTaken'); draw(); return; }
       ed.name = n; ed.error = ''; ed.step = 'type'; draw();
-    } else if ((t.dataset?.e === 'delay-in' || t.dataset?.e === 'std' || t.dataset?.e === 'name') && e.key === 'Enter') {
+    } else if ((el.dataset?.e === 'delay-in' || el.dataset?.e === 'std' || el.dataset?.e === 'name') && e.key === 'Enter') {
       t.blur();
     } else if (!t.closest?.('input') && (e.key === 'Delete' || e.key === 'Backspace') && ed.sel >= 0 && ed.step === 'edit') {
       ed.items.splice(ed.sel, 1); ed.sel = Math.min(ed.sel, ed.items.length - 1); change(); draw();

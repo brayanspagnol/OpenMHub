@@ -270,7 +270,7 @@ export function bindMousePane(root, ctx) {
     if (e.target.closest('input, label')) return;
     const i = +el.dataset.i; if (i !== c.dpiIndex) ctx.write({ dpiIndex: i });
   });
-  on('[data-act="dpi-input"]', 'change', (el) => setDpi(+el.dataset.i, +el.value));
+  on('[data-act="dpi-input"]', 'change', (el) => { if (el.value.trim() !== '' && Number.isFinite(+el.value)) setDpi(+el.dataset.i, +el.value); });
   on('[data-act="dpi-input"]', 'keydown', (el, e) => { if (e.key === 'Enter') el.blur(); });
   on('[data-act="dpi-slider"]', 'input', (el) => {
     const i = +el.dataset.i, v = posToDpi(+el.value, st.dpiRange);
