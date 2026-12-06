@@ -8,7 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- A5 V3 mouse on its 2.4G receiver: battery, firmware, DPI stages and the active stage, polling rate up to 8000 Hz, debounce and sleep. Every change is read back from the mouse before it shows as saved, and the mouse's original settings are kept before the first change. The protocol was ported from [mchose-linux](https://github.com/alexfrih/mchose-linux) (MIT). Button remapping, macros, lift-off distance, sensor options and profiles are not available on this mouse yet, and the cable connection is untested.
+- A5 V3 mouse on its 2.4G receiver: battery, firmware, DPI stages and the active stage, polling rate up to 8000 Hz, debounce, sleep and button remapping (mouse buttons, scroll, DPI, media, keys and shortcuts, with the same list of functions as the G3 V2). Every change is read back from the mouse before it shows as saved, and the mouse's original settings are kept before the first change. The protocol was ported from [mchose-linux](https://github.com/alexfrih/mchose-linux) (MIT). Macros, lift-off distance, sensor options and profiles are not available on this mouse yet, and the cable connection is untested.
 
 ### Changed
 

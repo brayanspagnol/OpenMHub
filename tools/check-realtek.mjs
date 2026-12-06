@@ -8,6 +8,7 @@ Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' } })
 globalThis.document = { documentElement: {} };
 const { RealtekMouseDriver } = await import('../app/renderer/drivers/realtek.js');
 const { G3V2Driver } = await import('../app/renderer/drivers/g3v2.js');
+const { default: RT_KEYS } = await import('../app/renderer/data/mouse-keys-realtek.js');
 
 const fromHex = (s) => Uint8Array.from(s.trim().split(/\s+/), (x) => parseInt(x, 16));
 // Replies read from a real A5 V3 (firmware 2.8.2.0) through its 8K receiver, already un-inverted.
@@ -50,6 +51,11 @@ function fakeMouse({ productId = 0x100b, productName = 'MCHOSE A5 V3', online = 
       } else if (id === 0x11 && cmd === 0x41) {
         state.block[1] = (body[1] << 4) | (state.block[1] & 0x0f);
         state.block[2] = (body[2] << 4) | (state.block[2] & 0x0f);
+        reply = null;
+      } else if (id === 0x12 && cmd === 0x52) {
+        // buttonIndex, reserved, buttonType, buttonValue (24 bits, big-endian): kept as is in the block.
+        const o = 20 + body[1] * 4;
+        state.block.set([(body[1] << 4) | body[3], body[4], body[5], body[6]], o);
         reply = null;
       } else if (id === 0x11 && cmd === 0x58) { state.wedged = false; reply = null; }
       else if (id === 0x12 && cmd === 0x67) {
@@ -159,6 +165,49 @@ await off.open();
 st = await off.poll();
 assert.equal(st.online, false);
 assert.equal(st.config, undefined);
+
+// Button functions: the G3 V2 table converted to the values M HUB's /mouse page sends.
+const fnByName = Object.fromEntries(Object.values(RT_KEYS).flat().flatMap((g) => g.keys).map((k) => [k.name, [k.type, k.code1, k.code2, k.code3]]));
+assert.deepEqual(fnByName.leftButton, [1, 0x01, 0, 0]);
+assert.deepEqual(fnByName.forward, [1, 0x10, 0, 0]);
+assert.deepEqual(fnByName.backward, [1, 0x08, 0, 0]);
+assert.deepEqual(fnByName.scrollUp, [1, 0, 0x02, 0]);
+assert.deepEqual(fnByName.scrollDown, [1, 0, 0xfe, 0]);
+assert.deepEqual(fnByName.volumeUp, [3, 0xe9, 0, 0]);
+assert.deepEqual(fnByName.screenBrightnessUp, [8, 0x0c, 0x6f, 0]);
+assert.deepEqual(fnByName.copy, [8, 0x07, 0x01, 0x06]);
+assert.deepEqual(fnByName['DPI +'], [5, 2, 0, 0]);
+assert.deepEqual(fnByName.dpiSwitch, [5, 1, 0, 0]);
+assert.deepEqual(fnByName.forbidden, [9, 0xff, 0xff, 0xff]);
+assert.deepEqual(fnByName.A, [2, 0, 0x04, 0]);
+assert.ok(!('macros' in RT_KEYS) || RT_KEYS.macros.length === 0);
+
+// Buttons read from the block, in screen order (left, right, middle, back, forward).
+const kdev = fakeMouse();
+const kdrv = new RealtekMouseDriver([kdev]);
+await kdrv.open();
+st = await kdrv.poll();
+assert.deepEqual(st.keys.map((k) => k.code1), [0x01, 0x02, 0x04, 0x08, 0x10], 'untouched buttons show their default');
+
+// Remap forward (screen 4, mouse index 3) to Volume + and back (screen 3) to Copy.
+const keys = st.keys.map((k) => ({ ...k }));
+keys[4] = { type: 3, code1: 0xe9, code2: 0, code3: 0 };
+keys[3] = { type: 8, code1: 0x07, code2: 0x01, code3: 0x06 };
+await kdrv.writeKeys(keys);
+assert.deepEqual([...kdev.state.block.slice(32, 36)], [0x33, 0xe9, 0, 0], 'forward is mouse index 3');
+assert.deepEqual([...kdev.state.block.slice(36, 40)], [0x48, 0x07, 0x01, 0x06], 'back is mouse index 4');
+assert.deepEqual([...kdev.state.block.slice(20, 32)], [...BLOCK.slice(20, 32)], 'other buttons untouched');
+assert.equal(kdev.log.filter((x) => x === '12:52').length, 2, 'only the changed buttons are written');
+assert.deepEqual(kdrv.keys[4], keys[4]);
+
+// A later config write keeps the buttons.
+await kdrv.writeConfig({ debounce: 5 });
+assert.deepEqual([...kdev.state.block.slice(32, 36)], [0x33, 0xe9, 0, 0]);
+
+// Back to defaults: written as type 0, like M HUB's reset.
+await kdrv.writeKeys(kdrv.caps.defaultKeys.map((k) => ({ ...k })));
+assert.deepEqual([...kdev.state.block.slice(20, 44)], [...BLOCK.slice(20, 44)]);
+assert.deepEqual(kdrv.keys.map((k) => k.code1), [0x01, 0x02, 0x04, 0x08, 0x10]);
 
 // The G3 V2 keeps the capabilities its screens had before.
 const g3 = new G3V2Driver([{ vendorId: 0x3837, productId: 0x4245, productName: 'MCHOSE G3 V2', collections: [] }]);

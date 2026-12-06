@@ -26,7 +26,7 @@ sudo cp udev/70-mhub-linux.rules /etc/udev/rules.d/ && sudo udevadm control --re
 | `app/renderer/app.js` | Screens (home, device page, settings) and device polling |
 | `app/renderer/drivers/` | One driver per protocol: `g3v2.js` (G3 V2 mouse), `realtek.js` (A5 V3 mouse), `sinowealth.js` (UT98 / G98 V2 keyboard), `headset.js` (headsets and the V9 TURBO+ base), `base.js` (shared HID request/response code) |
 | `app/renderer/views/` | Device tabs and the settings screen (`settings.js`) |
-| `app/renderer/data/` | Tables taken from M HUB: mouse button functions, the UT98 key layout and the device catalog |
+| `app/renderer/data/` | Tables taken from M HUB: mouse button functions (`mouse-keys.js` for the G3 V2, converted to the A5 V3's encoding in `mouse-keys-realtek.js`), the UT98 key layout and the device catalog |
 | `app/renderer/i18n/` | Interface texts in English, Brazilian Portuguese, Spanish and French |
 | `tools/fetch-device-assets.py` | Rebuilds the device catalog from M HUB's web app: `uv run --with pillow tools/fetch-device-assets.py` |
 | `udev/`, `install.sh`, `uninstall.sh`, `packaging/` | udev rule, install scripts, GTK installer, desktop entry, PKGBUILD, AUR package, `nfpm.yaml` and `build-installer.sh` |
@@ -42,7 +42,7 @@ Files the app writes: preferences in `~/.config/mhub-linux/prefs.json`, product 
 M HUB groups devices into a few protocol families, so each family needs one driver, not one per model:
 
 - **Mice:** FRK (G3, G3 V2, G7, A7e), RY (M7, L7, A7, K7) and NDK (A5 V3, A7 V3, K7 V2, G3 V3). The A5 V3 answers the same feature-report protocol as the RY mice (inverted payloads on reports `0x11` and `0x12`), which `realtek.js` speaks.
-- A mouse driver sets `caps` to say which options its screens show: the polling rates, DPI range and factory defaults, and whether it has button remapping, sensor options, lift-off distance, scroll direction, profiles and a receiver firmware. `g3v2.js` and `realtek.js` are the two examples.
+- A mouse driver sets `caps` to say which options its screens show: the polling rates, DPI range and factory defaults, the button function table and default buttons, and whether it has macros, sensor options, lift-off distance, scroll direction, profiles and a receiver firmware. `g3v2.js` and `realtek.js` are the two examples.
 - **Keyboards:** BY, the Sinowealth boards (K99, G98, G87, X75, UT98…), and CZ, the magnetic Ace, Jet and Mix boards.
 - **Headsets:** C-Media (S9 PRO, G9 PRO, V9, V9 PRO, X9, G9 wired), V9 TURBO, and MC (V9 PRO 2, R9). All three are in `headset.js`.
 

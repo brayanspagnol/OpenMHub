@@ -37,7 +37,7 @@ Die App ist auf Englisch, brasilianischem Portugiesisch, Spanisch und Französis
 | Gerät | USB-ID | Status |
 |---|---|---|
 | Maus G3 V2 (Kabel und 2.4G-Empfänger) | 3837:418c, 3837:4245 | Vollständig |
-| Maus A5 V3 (2.4G-Empfänger) | 3837:100b, 3837:100a | DPI, Abfragerate, Entprellung und Ruhezustand; noch keine Tastenbelegung; 1K-Empfänger und Kabel ungetestet |
+| Maus A5 V3 (2.4G-Empfänger) | 3837:100b, 3837:100a | DPI, Abfragerate, Entprellung, Ruhezustand und Tastenbelegung; noch keine Makros; 1K-Empfänger und Kabel ungetestet |
 | Tastatur UT98 / G98 V2 (2.4G-Dongle und Kabel) | 41e4:2004, 41e4:2203 | Vollständig |
 | Headset X9 | 3837:6045 | Akku und Soundmodus von einem Nutzer bestätigt; Beleuchtung ungetestet |
 | Headsets G9 PRO, V9 PRO, S9 PRO, V9 (gemeinsamer Dongle) | 291d:385d | Ungetestet |

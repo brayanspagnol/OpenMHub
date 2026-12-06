@@ -37,7 +37,7 @@ L'app è disponibile in inglese, portoghese brasiliano, spagnolo e francese.
 | Dispositivo | ID USB | Stato |
 |---|---|---|
 | Mouse G3 V2 (cavo e ricevitore 2.4G) | 3837:418c, 3837:4245 | Completo |
-| Mouse A5 V3 (ricevitore 2.4G) | 3837:100b, 3837:100a | DPI, frequenza di polling, debounce e sospensione; rimappatura dei tasti non ancora disponibile; ricevitore 1K e cavo non testati |
+| Mouse A5 V3 (ricevitore 2.4G) | 3837:100b, 3837:100a | DPI, frequenza di polling, debounce, sospensione e rimappatura dei tasti; macro non ancora disponibili; ricevitore 1K e cavo non testati |
 | Tastiera UT98 / G98 V2 (dongle 2.4G e cavo) | 41e4:2004, 41e4:2203 | Completo |
 | Cuffie X9 | 3837:6045 | Batteria e modalità audio confermate da un utente; luci da testare |
 | Cuffie G9 PRO, V9 PRO, S9 PRO, V9 (dongle condiviso) | 291d:385d | Da testare |

@@ -9,6 +9,7 @@
 // (DPI máximo, taxas, LOD) vêm do mouseDiffConfig do M HUB web.
 import { HidDriver, hex, sleep } from './base.js';
 import { t } from '../i18n.js';
+import KEY_TABLE, { DEFAULT_KEYS } from '../data/mouse-keys-realtek.js';
 
 const SHORT = 0x11;
 const LONG = 0x12;
@@ -47,7 +48,10 @@ export const DEFAULT_CONFIG = { dpiCount: 6, dpiIndex: 1, dpis: [400, 800, 1600,
 //   19     repouso (min, 0 = nunca)
 //   20..43 6 botões, 4 bytes cada
 //   51..62 DPI do eixo Y por estágio, u16 LE (igual ao X enquanto não for separado)
-const B = { wired: 1, wireless: 2, owned: 3, dpi: 4, count: 16, sensor: 17, debounce: 18, sleep: 19, dpiY: 51 };
+const B = { wired: 1, wireless: 2, owned: 3, dpi: 4, count: 16, sensor: 17, debounce: 18, sleep: 19, keys: 20, dpiY: 51 };
+// Botão i da interface (esquerdo, direito, meio, voltar, avançar) -> índice no mouse
+// (esquerdo 0, meio 1, direito 2, avançar 3, voltar 4, como o buttonIndexMap do M HUB).
+const KEY_INDEX = [0, 2, 1, 4, 3];
 export const SENSOR = { ripple: 0x04, angleSnap: 0x08, motionSync: 0x10 };
 
 const u16 = (b, at) => b[at] | (b[at + 1] << 8);
@@ -65,10 +69,11 @@ export class RealtekMouseDriver extends HidDriver {
     this.isCable = this.productId === m.deviceId;
     this.rates = this.isCable ? m.wiredRates : m.receivers[this.productId];
     this.identity = 'mchose-' + m.name.toLowerCase().replace(/\s+/g, '-');
-    // O que a interface mostra para este mouse. Botões, macros, LOD e sensor ainda não.
+    // O que a interface mostra para este mouse. Macros, LOD, sensor e perfis ainda não.
     this.caps = {
       rates: this.rates, dpi: m.dpi, defaults: DEFAULT_CONFIG,
-      keys: false, sensor: null, lod: false, scroll: false, factoryReset: false, profiles: false,
+      keys: true, keyTable: KEY_TABLE, defaultKeys: DEFAULT_KEYS, macros: false,
+      sensor: null, lod: false, scroll: false, factoryReset: false, profiles: false,
       rateOnCable: true, debounceMax: 30, receiverFirmware: false,
     };
     this.firmware = null;
@@ -165,6 +170,7 @@ export class RealtekMouseDriver extends HidDriver {
       st.dpi = this.config.dpis[this.config.dpiIndex];
       st.pollingRate = this.rates[this.config.rateIdx] ?? null;
     }
+    st.keys = this.keys;
     st.dpiRange = this.model.dpi;
     st.canWrite = !!this.config;
     st.raw = this.raw;
@@ -191,7 +197,17 @@ export class RealtekMouseDriver extends HidDriver {
     this.block = b;
     this.raw.config = hex(b);
     this.config = this.parse(b);
+    this.keys = this.parseKeys(b);
     return this.config;
+  }
+
+  // Botões do bloco, na ordem da interface. Tipo 0 = nunca mudado: vale o padrão do botão.
+  parseKeys(b) {
+    return KEY_INDEX.map((dev, i) => {
+      const o = B.keys + dev * 4;
+      const type = b[o] & 0x0f;
+      return type === 0 ? { ...DEFAULT_KEYS[i] } : { type, code1: b[o + 1], code2: b[o + 2], code3: b[o + 3] };
+    });
   }
 
   parse(b) {
@@ -288,7 +304,47 @@ export class RealtekMouseDriver extends HidDriver {
       }
       this.raw.config = hex(this.block);
       this.config = this.parse(this.block);
+      this.keys = this.parseKeys(this.block);
     } finally { this.writing--; }
     return this.config;
+  }
+
+  async readKeys() {
+    await this.readConfig();
+    return this.keys;
+  }
+
+  // Grava só os botões que mudaram, um 0x12 0x52 por botão, e confere no bloco. A função
+  // padrão do botão vai como tipo 0, como o "restaurar" do M HUB.
+  async writeKeys(keys) {
+    if (!this.keys) await this.readConfig();
+    if (!this.keys) throw new Error(t('err.mouseNoReply'));
+    const same = (a, b) => a.type === b.type && a.code1 === b.code1 && a.code2 === b.code2 && a.code3 === b.code3;
+    const want = (i) => {
+      const k = keys[i];
+      return same(k, DEFAULT_KEYS[i]) ? [0, 0, 0, 0] : [k.type & 0x0f, k.code1 & 0xff, k.code2 & 0xff, k.code3 & 0xff];
+    };
+    const landed = (b) => KEY_INDEX.every((dev, i) => {
+      const o = B.keys + dev * 4, [type, ...v] = want(i);
+      return (b[o] & 0x0f) === type && (b[o] >> 4) === dev && (type === 0 || v.every((x, j) => b[o + 1 + j] === x));
+    });
+    this.writing++;
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const changed = KEY_INDEX.map((_, i) => i).filter((i) => !same(keys[i], this.keys[i]) || attempt > 0);
+        for (const i of changed) await this.exclusive(() => this.send(LONG, [0x52, KEY_INDEX[i], 0, ...want(i)]));
+        for (let j = 0; j < 4; j++) {
+          await sleep(80 * (j + 1));
+          const b = await this.readBlock();
+          if (b && landed(b)) {
+            this.block = b;
+            this.raw.config = hex(b);
+            this.keys = this.parseKeys(b);
+            return this.keys;
+          }
+        }
+      }
+    } finally { this.writing--; }
+    throw new Error(t('err.mouseNoReply'));
   }
 }

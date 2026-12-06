@@ -1,9 +1,9 @@
 // Abas do mouse (Botões, DPI, Desempenho, Outros), no layout do M HUB.
 import { icon } from '../icons.js';
 import { mouseRender } from '../renders.js';
-import { DEFAULT_KEYS, MACRO_TYPE } from '../drivers/g3v2.js';
+import { MACRO_TYPE } from '../drivers/g3v2.js';
+import G3_KEYS from '../data/mouse-keys.js';
 import { macroListHtml, bindMacroList, macroName } from './macros.js';
-import KEYS from '../data/mouse-keys.js';
 import { t } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -69,13 +69,19 @@ const CATS = [
 ];
 const keyLabel = (k) => t('fn.' + k.name, null, k.name.replace('LWindows', 'Super'));
 
-const ALL_KEYS = Object.values(KEYS).flatMap((groups) => groups.flatMap((g) => g.keys));
+// Cada família de mouse codifica as funções do seu jeito: a tabela vem do driver.
+const allKeys = new WeakMap();
+const keysOf = (table) => {
+  if (!allKeys.has(table)) allKeys.set(table, Object.values(table).flatMap((groups) => groups.flatMap((g) => g.keys)));
+  return allKeys.get(table);
+};
 const sameKey = (a, b) => a && b && a.type === b.type && a.code1 === b.code1 && a.code2 === b.code2 && a.code3 === b.code3;
+// Os tipos 0x70 (macro) e 32 (desativado) são do G3 V2; nos mouses RealTek o tipo vai só até 15.
 export function keyName(k, drv = null) {
   if (!k) return '--';
   if (k.type === MACRO_TYPE) return drv ? `Macro: ${macroName(k, drv)}` : `Macro ${k.code1 + 1}`;
   if (k.type === 32 && k.code1 === 0) return t('fn.forbidden');
-  const f = ALL_KEYS.find((x) => sameKey(x, k));
+  const f = keysOf(drv?.caps.keyTable || G3_KEYS).find((x) => sameKey(x, k));
   return f ? keyLabel(f) : t('fn.code', { code: `${k.type}:${k.code1}:${k.code2}` });
 }
 
@@ -224,18 +230,19 @@ function othersPane(ctx) {
 
 function keymapPane(ctx) {
   const { st, ui, drv } = ctx;
-  const keys = st.keys || DEFAULT_KEYS;
+  const { keyTable, defaultKeys, macros } = drv.caps;
+  const keys = st.keys || defaultKeys;
   const sel = ui.keySel ?? 0;
-  const cat = ui.keyCat || 'system';
+  const cat = ui.keyCat === 'macros' && !macros ? 'system' : ui.keyCat || 'system';
   const q = (ui.keySearch || '').trim().toLowerCase();
-  const groups = (KEYS[cat] || [])
+  const groups = (keyTable[cat] || [])
     .map((g) => ({ ...g, keys: g.keys.filter((k) => !q || keyLabel(k).toLowerCase().includes(q) || k.name.toLowerCase().includes(q)) }))
     .filter((g) => g.keys.length);
   const all = keyLabel;
   return `<div class="keymap">
     <div class="kpanel">
       <div class="ksearch">${icon('search')}<input data-act="key-search" placeholder="${t('common.searchFn')}" value="${esc(ui.keySearch || '')}"></div>
-      <div class="kcats">${CATS.map(([id, label]) => `<button class="kcat ${cat === id ? 'on' : ''}" data-act="key-cat" data-v="${id}">${label}</button>`).join('')}</div>
+      <div class="kcats">${CATS.filter(([id]) => id !== 'macros' || macros).map(([id, label]) => `<button class="kcat ${cat === id ? 'on' : ''}" data-act="key-cat" data-v="${id}">${label}</button>`).join('')}</div>
       <p class="khint">${t('km.hint')}</p>
       <div class="klist">
         ${cat === 'macros' ? macroListHtml(ctx, keys, sel, q) : groups.map((g) => {
@@ -315,7 +322,7 @@ export function bindMousePane(root, ctx) {
     const ok = await ctx.confirm(t('oth.factoryQ'), t('oth.factoryMouseQ'));
     if (!ok) return;
     await ctx.write({ ...DEF, dpis: [...DEF.dpis] }, true);
-    await ctx.writeKeys(DEFAULT_KEYS.map((k) => ({ ...k })));
+    await ctx.writeKeys(caps.defaultKeys.map((k) => ({ ...k })));
   });
 
   // Botões
@@ -337,17 +344,17 @@ export function bindMousePane(root, ctx) {
   on('[data-act="key-set"]', 'click', async (el) => {
     const [type, code1, code2, code3] = JSON.parse(el.dataset.k);
     const sel = ui.keySel ?? 0;
-    const keys = (st.keys || DEFAULT_KEYS).map((k) => ({ ...k }));
+    const keys = (st.keys || caps.defaultKeys).map((k) => ({ ...k }));
     // O botão esquerdo precisa continuar clicando em algum lugar: não deixamos desativar.
-    if (sel === 0 && !(type === 32 && code1 === 1)) {
+    if (sel === 0 && !sameKey({ type, code1, code2, code3 }, caps.defaultKeys[0])) {
       const ok = await ctx.confirm(t('km.leftQ'), t('km.leftQBody'));
       if (!ok) return;
     }
     keys[sel] = { type, code1, code2, code3 };
     ctx.writeKeys(keys);
   });
-  on('[data-act="keys-reset"]', 'click', () => ctx.writeKeys(DEFAULT_KEYS.map((k) => ({ ...k }))));
+  on('[data-act="keys-reset"]', 'click', () => ctx.writeKeys(caps.defaultKeys.map((k) => ({ ...k }))));
 
   // Macros
-  bindMacroList(root, ctx);
+  if (caps.macros) bindMacroList(root, ctx);
 }
