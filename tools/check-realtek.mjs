@@ -13,6 +13,8 @@ const { default: RT_KEYS } = await import('../app/renderer/data/mouse-keys-realt
 const fromHex = (s) => Uint8Array.from(s.trim().split(/\s+/), (x) => parseInt(x, 16));
 // Replies read from a real A5 V3 (firmware 2.8.2.0) through its 8K receiver, already un-inverted.
 const IDENTITY = fromHex('37 38 22 40 08 02 02 00 09 3a 00 41 00 00 00 00 00 00 00');
+// Over the cable the same mouse reports link 0, "not connected" and charging.
+const IDENTITY_WIRED = fromHex('37 38 22 40 08 02 02 00 00 3a 01 3a 00 00 00 00 00 00 00');
 const VERSION = fromHex('07 32 2e 38 2e 32 2e 30 00 00 00 00 00 00 00 00 00 00 00');
 const BLOCK = fromHex(`00 23 23 03 90 01 20 03 40 06 80 0c 00 19 90 65 06 82 08 03 00 00 00 00 10 00 00 00 20 00 00 00
   30 00 00 00 40 00 00 00 50 00 00 00 00 00 00 00 00 00 80 90 01 20 03 40 06 80 0c 00 19 90 65`);
@@ -41,7 +43,7 @@ function fakeMouse({ productId = 0x100b, productName = 'MCHOSE A5 V3', online = 
       let reply = new Uint8Array(LEN(id) - 1);
       if (id === 0x11 && cmd === 0x06) {
         // First identity after idle comes back zeroed, as on the real mouse.
-        if (!state.sleepyIdentity) reply.set(IDENTITY);
+        if (!state.sleepyIdentity) reply.set(productId === 0x4022 ? IDENTITY_WIRED : IDENTITY);
         if (!state.online) reply[8] = 0x01;   // receiver answers, mouse not connected
         state.sleepyIdentity = false;
       } else if (id === 0x11 && cmd === 0x04) reply.set(VERSION);
@@ -208,6 +210,21 @@ assert.deepEqual([...kdev.state.block.slice(32, 36)], [0x33, 0xe9, 0, 0]);
 await kdrv.writeKeys(kdrv.caps.defaultKeys.map((k) => ({ ...k })));
 assert.deepEqual([...kdev.state.block.slice(20, 44)], [...BLOCK.slice(20, 44)]);
 assert.deepEqual(kdrv.keys.map((k) => k.code1), [0x01, 0x02, 0x04, 0x08, 0x10]);
+
+// Over the cable (3837:4022): online even though the link byte says "not connected",
+// charging, and the rate moves the wired half of byte 1.
+const wdev = fakeMouse({ productId: 0x4022, productName: 'MCHOSE A5 V3' });
+const wdrv = new RealtekMouseDriver([wdev]);
+assert.equal(wdrv.isCable, true);
+await wdrv.open();
+st = await wdrv.poll();
+assert.equal(st.online, true);
+assert.equal(st.mode, 'wired');
+assert.equal(st.charging, true);
+assert.equal(st.battery, 58);
+await wdrv.writeConfig({ rateIdx: 3 });
+assert.equal(wdev.state.block[1] >> 4, 3);
+assert.equal(wdev.state.block[2] >> 4, 2, 'the 2.4G rate is untouched');
 
 // The G3 V2 keeps the capabilities its screens had before.
 const g3 = new G3V2Driver([{ vendorId: 0x3837, productId: 0x4245, productName: 'MCHOSE G3 V2', collections: [] }]);

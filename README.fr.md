@@ -37,7 +37,7 @@ L'application est disponible en anglais, en portugais du Brésil, en espagnol et
 | Appareil | ID USB | État |
 |---|---|---|
 | Souris G3 V2 (câble et récepteur 2.4G) | 3837:418c, 3837:4245 | Complet |
-| Souris A5 V3 (récepteur 2.4G) | 3837:100b, 3837:100a | DPI, taux d’interrogation, anti-rebond, veille et réassignation des boutons ; pas encore de macros ; récepteur 1K et câble non testés |
+| Souris A5 V3 (câble et récepteur 2.4G) | 3837:4022, 3837:100b, 3837:100a | DPI, taux d’interrogation, anti-rebond, veille et réassignation des boutons ; pas encore de macros ; récepteur 1K non testé |
 | Clavier UT98 / G98 V2 (dongle 2.4G et câble) | 41e4:2004, 41e4:2203 | Complet |
 | Casque X9 | 3837:6045 | Batterie et mode audio confirmés par un utilisateur ; éclairage non testé |
 | Casques G9 PRO, V9 PRO, S9 PRO, V9 (dongle partagé) | 291d:385d | Non testé |

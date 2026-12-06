@@ -37,7 +37,7 @@ A aplicação está disponível em inglês, português do Brasil, espanhol e fra
 | Dispositivo | ID USB | Estado |
 |---|---|---|
 | Rato G3 V2 (cabo e recetor 2.4G) | 3837:418c, 3837:4245 | Completo |
-| Rato A5 V3 (recetor 2.4G) | 3837:100b, 3837:100a | DPI, taxa de polling, debounce, suspensão e remapeamento de botões; macros ainda não; recetor 1K e cabo não testados |
+| Rato A5 V3 (cabo e recetor 2.4G) | 3837:4022, 3837:100b, 3837:100a | DPI, taxa de polling, debounce, suspensão e remapeamento de botões; macros ainda não; recetor 1K não testado |
 | Teclado UT98 / G98 V2 (dongle 2.4G e cabo) | 41e4:2004, 41e4:2203 | Completo |
 | Auscultadores X9 | 3837:6045 | Bateria e modo de som confirmados por um utilizador; luzes por testar |
 | Auscultadores G9 PRO, V9 PRO, S9 PRO, V9 (dongle partilhado) | 291d:385d | Por testar |
