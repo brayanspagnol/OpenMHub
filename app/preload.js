@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('mhub', {
   win: (action) => ipcRenderer.send('win', action),
   // Estado dos aparelhos para a bandeja e as notificações de bateria.
   status: (list) => ipcRenderer.send('status', list),
+  // Perfil escolhido no menu da bandeja: cb({ id, index }), index -1 = o que está no aparelho.
+  onTrayProfile: (cb) => ipcRenderer.on('tray-profile', (_e, msg) => cb(msg)),
   getPrefs: () => ipcRenderer.invoke('prefs:get'),
   setPref: (key, value) => ipcRenderer.invoke('prefs:set', key, value).then(() => undefined),
   // Idioma escolhido na interface ('en' | 'pt-BR'): bandeja, notificações e avisos de Caps Lock seguem ele.

@@ -69,11 +69,13 @@ export class RealtekMouseDriver extends HidDriver {
     this.isCable = this.productId === m.deviceId;
     this.rates = this.isCable ? m.wiredRates : m.receivers[this.productId];
     this.identity = 'mchose-' + m.name.toLowerCase().replace(/\s+/g, '-');
-    // O que a interface mostra para este mouse. Macros, LOD, sensor e perfis ainda não.
+    // O que a interface mostra para este mouse. Macros, LOD e sensor ainda não.
     this.caps = {
       rates: this.rates, dpi: m.dpi, defaults: DEFAULT_CONFIG,
       keys: true, keyTable: KEY_TABLE, defaultKeys: DEFAULT_KEYS, macros: false,
-      sensor: null, lod: false, scroll: false, factoryReset: false, profiles: false,
+      sensor: null, lod: false, scroll: false, factoryReset: false,
+      // Perfis do app (guardados no PC): o que vai em cada um.
+      profiles: true, profileFields: ['rateIdx', 'dpiCount', 'dpiIndex', 'dpis', 'debounce', 'sleep'],
       rateOnCable: true, debounceMax: 30, receiverFirmware: false,
     };
     this.firmware = null;

@@ -9,6 +9,7 @@ globalThis.document = { documentElement: {} };
 const { RealtekMouseDriver } = await import('../app/renderer/drivers/realtek.js');
 const { G3V2Driver } = await import('../app/renderer/drivers/g3v2.js');
 const { default: RT_KEYS } = await import('../app/renderer/data/mouse-keys-realtek.js');
+const { adapterFor } = await import('../app/renderer/profiles.js');
 
 const fromHex = (s) => Uint8Array.from(s.trim().split(/\s+/), (x) => parseInt(x, 16));
 // Replies read from a real A5 V3 (firmware 2.8.2.0) through its 8K receiver, already un-inverted.
@@ -225,6 +226,34 @@ assert.equal(st.battery, 58);
 await wdrv.writeConfig({ rateIdx: 3 });
 assert.equal(wdev.state.block[1] >> 4, 3);
 assert.equal(wdev.state.block[2] >> 4, 2, 'the 2.4G rate is untouched');
+
+// App profiles: a snapshot is valid, applying one writes only what differs, and imports are checked.
+const pdev = fakeMouse();
+const pdrv = new RealtekMouseDriver([pdev]);
+await pdrv.open();
+await pdrv.poll();
+const ad = adapterFor(pdrv);
+assert.ok(ad && ad.ready(), 'the A5 V3 has app profiles');
+const snap = ad.snapshot();
+assert.deepEqual(Object.keys(snap.config), pdrv.caps.profileFields);
+assert.equal(snap.macros, undefined);
+assert.ok(ad.valid(snap));
+pdev.log.length = 0;
+await ad.apply(structuredClone(snap));
+assert.ok(!pdev.log.includes('12:57') && !pdev.log.includes('12:52'), 'the same profile writes nothing');
+const other = structuredClone(snap);
+other.config.dpis[0] = 1200;
+other.keys[4] = { type: 3, code1: 0xe9, code2: 0, code3: 0 };
+await ad.apply(other);
+assert.equal(pdev.state.block[4] | (pdev.state.block[5] << 8), 1200);
+assert.deepEqual([...pdev.state.block.slice(32, 36)], [0x33, 0xe9, 0, 0]);
+const bad = (fn) => { const d = structuredClone(snap); fn(d); return ad.valid(d); };
+assert.equal(bad((d) => { d.config.rateIdx = 6; }), false, 'rate outside the list');
+assert.equal(bad((d) => { d.config.dpis[0] = 100; }), false, 'DPI below 200');
+assert.equal(bad((d) => { d.config.debounce = 31; }), false, 'debounce above 30');
+assert.equal(bad((d) => { d.keys[2] = { type: 4, code1: 0, code2: 0, code3: 0 }; }), false, 'macros are not offered');
+assert.equal(bad((d) => { d.keys[0] = { type: 3, code1: 0xe9, code2: 0, code3: 0 }; }), false, 'left button must click');
+assert.equal(bad((d) => { d.macros = []; }), false, 'no macros in an A5 V3 profile');
 
 // The G3 V2 keeps the capabilities its screens had before.
 const g3 = new G3V2Driver([{ vendorId: 0x3837, productId: 0x4245, productName: 'MCHOSE G3 V2', collections: [] }]);

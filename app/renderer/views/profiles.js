@@ -206,38 +206,49 @@ export function bindProfilesSidebar(root, ctx) {
 
     if (act === 'activate') {
       if (ui.editing != null) return;
-      const list = load();
-      const cur = activeIndex(list);
-      if (i === cur) return;
-      if (i < 0) {
-        // Volta a mostrar só o que está no aparelho; nada é gravado.
-        list.forEach((p) => { p.active = false; });
-        save(list);
-        return redraw();
-      }
-      const p = list[i];
-      if (!p) return;
-      // Durante a gravação nenhum perfil fica ativo: se falhar no meio, o perfil não é sobrescrito.
-      list.forEach((x) => { x.active = false; });
-      save(list);
-      ui.busy = i;
-      redraw();
-      let ok = false;
-      await ctx.run(async () => {
-        try {
-          await ad.apply(profileData(p));
-          ok = true;
-        } finally {
-          ui.busy = null;
-          const after = load();
-          const at = after.findIndex((x) => x.name === p.name);
-          after.forEach((x, j) => { x.active = ok && j === at; });
-          save(after);
-        }
-      }, t('pf.applied', { name: p.name }));
-      if (!ok) redraw();
+      await activateProfile(ctx, i, redraw);
     }
   };
+}
+
+// Ativa o perfil i (-1 = só o que está no aparelho). Usada pela barra lateral e pelo menu da bandeja.
+export async function activateProfile(ctx, i, redraw = () => ctx.rerender()) {
+  const ad = adapterFor(ctx.drv);
+  if (!ad) return;
+  const ui = uiOf(ctx.id);
+  if (ui.busy != null) return;
+  const load = () => loadProfiles(ad.storageKey);
+  const save = (list) => saveProfiles(ad.storageKey, list);
+  const list = load();
+  const cur = activeIndex(list);
+  if (i === cur) return;
+  if (i < 0) {
+    // Volta a mostrar só o que está no aparelho; nada é gravado.
+    list.forEach((p) => { p.active = false; });
+    save(list);
+    return redraw();
+  }
+  const p = list[i];
+  if (!p || !ad.ready() || ctx.st.online === false) return;
+  // Durante a gravação nenhum perfil fica ativo: se falhar no meio, o perfil não é sobrescrito.
+  list.forEach((x) => { x.active = false; });
+  save(list);
+  ui.busy = i;
+  redraw();
+  let ok = false;
+  await ctx.run(async () => {
+    try {
+      await ad.apply(profileData(p));
+      ok = true;
+    } finally {
+      ui.busy = null;
+      const after = load();
+      const at = after.findIndex((x) => x.name === p.name);
+      after.forEach((x, j) => { x.active = ok && j === at; });
+      save(after);
+    }
+  }, t('pf.applied', { name: p.name }));
+  if (!ok) redraw();
 }
 
 // Como no M HUB, mudanças feitas nas abas vão para o perfil ativo.

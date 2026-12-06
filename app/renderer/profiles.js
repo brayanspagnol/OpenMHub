@@ -83,16 +83,20 @@ export function parseImport(obj, adapter, list) {
   return { name: uniqueName(list, base), active: false, ...clone(data) };
 }
 
-/* ---------- Adaptador do mouse (G3 V2 e parentes) ---------- */
+/* ---------- Adaptador do mouse ---------- */
+// Campos da configuração que vão no perfil: o G3 V2 usa a lista abaixo; outro mouse declara a sua em caps.profileFields.
 const CONFIG_FIELDS = ['rateIdx', 'dpiCount', 'dpiIndex', 'dpis', 'scroll', 'lod', 'sensor', 'debounce', 'sleep', 'highspeed', 'angle'];
-const pickConfig = (c) => Object.fromEntries(CONFIG_FIELDS.map((k) => [k, k === 'dpis' ? [...c.dpis] : c[k]]));
+const fieldsOf = (drv) => drv.caps?.profileFields || CONFIG_FIELDS;
+const pickConfig = (c, fields = CONFIG_FIELDS) => Object.fromEntries(fields.map((k) => [k, k === 'dpis' ? [...c.dpis] : c[k]]));
 const pickKeys = (keys) => keys.map((k) => ({ type: k.type, code1: k.code1, code2: k.code2, code3: k.code3 }));
 const macroKey = (drv) => `mhub.macros.${drv.identity || drv.productId}`;
 
 // Um perfil importado vai direto para o flash do aparelho: tudo é conferido antes (inteiros nas faixas que o aparelho aceita).
 const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const byte = (v) => int(v, 0, 255);
-const LEFT_CLICK = (k) => k?.type === 32 && k?.code1 === 1;
+// Clique esquerdo de fábrica do mouse (no G3 V2, tipo 32 código 1).
+const leftClick = (drv) => drv.caps?.defaultKeys?.[0] || { type: 32, code1: 1 };
+const isLeftClick = (k, drv) => k?.type === leftClick(drv).type && k?.code1 === leftClick(drv).code1;
 const ITEM_OK = {
   key: (x) => byte(x.code) && typeof x.down === 'boolean',
   mouse: (x) => byte(x.btn) && typeof x.down === 'boolean',
@@ -102,16 +106,25 @@ const ITEM_OK = {
 const validMacros = (list) => list === undefined || (Array.isArray(list) && list.length <= MACRO_MAX && list.every((m) =>
   m && typeof m.name === 'string' && m.name.length <= 20 && byte(m.type) && Array.isArray(m.items)
   && m.items.every((x) => x && Object.hasOwn(ITEM_OK, x.t) && ITEM_OK[x.t](x))));
+// Mouse sem macros (caps.macros falso) só aceita funções da tabela do driver: nada de tipo que o aparelho não conhece.
+const inTable = (k, drv) => Object.values(drv.caps.keyTable).some((groups) => groups.some((g) => g.keys.some((x) =>
+  x.type === k.type && x.code1 === k.code1 && x.code2 === k.code2 && x.code3 === k.code3)));
 function validMouse(d, drv) {
   const c = d.config;
   const range = drv.model?.dpi || { min: 50, max: 50000 };
-  return !!c && int(c.rateIdx, 0, 3) && int(c.dpiCount, 1, 6) && int(c.dpiIndex, 0, c.dpiCount - 1)
+  const fields = fieldsOf(drv);
+  const rateMax = (drv.caps?.rates?.length || 4) - 1;
+  const debounceMax = drv.caps?.profileFields ? drv.caps.debounceMax : 255;
+  const strict = drv.caps?.macros === false;
+  return !!c && int(c.rateIdx, 0, rateMax) && int(c.dpiCount, 1, 6) && int(c.dpiIndex, 0, c.dpiCount - 1)
     && Array.isArray(c.dpis) && c.dpis.length >= 1 && c.dpis.length <= 6 && c.dpis.every((v) => int(v, range.min, range.max))
-    && ['scroll', 'lod', 'sensor', 'debounce', 'sleep', 'highspeed', 'angle'].every((k) => byte(c[k]))
+    && fields.filter((k) => !['rateIdx', 'dpiCount', 'dpiIndex', 'dpis'].includes(k)).every((k) => byte(c[k]))
+    && int(c.debounce, 0, debounceMax)
     && Array.isArray(d.keys) && d.keys.length === 5 && d.keys.every((k) => k && ['type', 'code1', 'code2', 'code3'].every((f) => byte(k[f])))
+    && (!strict || d.keys.every((k) => inTable(k, drv)))
     // O botão esquerdo só pode deixar de clicar se já estava assim no aparelho (a interface pede confirmação para isso).
-    && (LEFT_CLICK(d.keys[0]) || JSON.stringify(pickKeys([d.keys[0]])[0]) === JSON.stringify(pickKeys(drv.keys || [])[0]))
-    && validMacros(d.macros);
+    && (isLeftClick(d.keys[0], drv) || JSON.stringify(pickKeys([d.keys[0]])[0]) === JSON.stringify(pickKeys(drv.keys || [])[0]))
+    && (strict ? d.macros === undefined : validMacros(d.macros));
 }
 const sameShape = (a, ref) => Array.isArray(a) && Array.isArray(ref) && a.length === ref.length && a.every(byte);
 
@@ -122,9 +135,9 @@ const mouseAdapter = (drv) => ({
   ready: () => !!(drv.config && drv.keys),
   snapshot() {
     if (!drv.config || !drv.keys) return null;
-    const data = { config: pickConfig(drv.config), keys: pickKeys(drv.keys) };
+    const data = { config: pickConfig(drv.config, fieldsOf(drv)), keys: pickKeys(drv.keys) };
     // Macros só entram quando todas têm conteúdo conhecido (as do mouse não podem ser relidas).
-    const macros = getMacros(drv);
+    const macros = drv.caps?.macros === false ? [] : getMacros(drv);
     if (macros.length && !macros.some((m) => m.unknown)) data.macros = clone(macros);
     return data;
   },
@@ -140,12 +153,12 @@ const mouseAdapter = (drv) => ({
     }
     const cur = await drv.readConfig();
     if (!cur) throw new Error(t('pf.mouseNoReply'));
-    if (!eqJson(pickConfig(cur), data.config)) await drv.writeConfig(clone(data.config));
+    if (!eqJson(pickConfig(cur, fieldsOf(drv)), data.config)) await drv.writeConfig(clone(data.config));
     const keys = await drv.readKeys();
     if (!keys || !eqJson(pickKeys(keys), data.keys)) await drv.writeKeys(clone(data.keys));
     const backC = await drv.readConfig();
     const backK = await drv.readKeys();
-    if (!backC || !eqJson(pickConfig(backC), data.config)) throw new Error(t('pf.mouseNoConfig'));
+    if (!backC || !eqJson(pickConfig(backC, fieldsOf(drv)), data.config)) throw new Error(t('pf.mouseNoConfig'));
     if (!backK || !eqJson(pickKeys(backK), data.keys)) throw new Error(t('pf.mouseNoKeys'));
   },
 });
