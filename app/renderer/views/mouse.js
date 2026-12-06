@@ -1,7 +1,7 @@
 // Abas do mouse (Botões, DPI, Desempenho, Outros), no layout do M HUB.
 import { icon } from '../icons.js';
 import { mouseRender } from '../renders.js';
-import { RATES, SENSOR, DEFAULT_CONFIG, DEFAULT_KEYS, MACRO_TYPE } from '../drivers/g3v2.js';
+import { DEFAULT_KEYS, MACRO_TYPE } from '../drivers/g3v2.js';
 import { macroListHtml, bindMacroList, macroName } from './macros.js';
 import KEYS from '../data/mouse-keys.js';
 import { t } from '../i18n.js';
@@ -87,7 +87,7 @@ export function mousePane(tab, ctx) {
   if (tab === 'dpi') return dpiPane(ctx);
   if (tab === 'perf') return perfPane(ctx);
   if (tab === 'others') return othersPane(ctx);
-  if (tab === 'keymap') return keymapPane(ctx);
+  if (tab === 'keymap' && ctx.drv.caps.keys) return keymapPane(ctx);
   return '';
 }
 
@@ -153,7 +153,7 @@ function slider(act, min, max, value, unit, color = 'var(--accent)') {
 }
 
 // Desempenho em três grupos: resposta, energia e sensor.
-const LATENCY = { 125: '8 ms', 250: '4 ms', 500: '2 ms', 1000: '1 ms' };
+const LATENCY = { 125: '8 ms', 250: '4 ms', 500: '2 ms', 1000: '1 ms', 2000: '0.5 ms', 4000: '0.25 ms', 8000: '0.125 ms' };
 export function seg(act, opts, cur) {
   return `<div class="pf-seg">${opts.map(([v, label, hint]) => `<button class="${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}"><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</button>`).join('')}</div>`;
 }
@@ -175,27 +175,30 @@ export const pfCard = (cls, title, desc, body) => `<section class="ov-shell ${cl
 
 function perfPane({ st, drv }) {
   const c = st.config;
+  const caps = drv.caps;
   const never = c.sleep === 0;
-  const rate = drv.isCable ? 1000 : RATES[c.rateIdx];
+  // No G3 V2 a taxa pelo cabo é fixa em 1000 Hz; outros mouses mudam a taxa também pelo cabo.
+  const fixed = drv.isCable && !caps.rateOnCable;
+  const S = caps.sensor;
   return `<div class="pf">
     <h4 class="pf-group">${t('perf.response')}</h4>
-    ${pfCard('pf-rate', t('ov.pollingRate'), t(drv.isCable ? 'perf.rateCable' : 'perf.rateDesc'),
-      drv.isCable ? seg('none', [[1000, '1000 Hz', '1 ms']], 1000) : seg('rate', RATES.map((r, i) => [i, `${r} Hz`, LATENCY[r]]), c.rateIdx))}
-    ${pfCard('pf-deb', t('perf.debounce'), t('perf.debounceDesc'), bigSlider('debounce', 0, 20, c.debounce, 'ms', t('perf.debounceHint')))}
+    ${pfCard('pf-rate', t('ov.pollingRate'), t(fixed ? 'perf.rateCable' : 'perf.rateDesc'),
+      fixed ? seg('none', [[1000, '1000 Hz', '1 ms']], 1000) : seg('rate', caps.rates.map((r, i) => [i, `${r} Hz`, LATENCY[r]]), c.rateIdx))}
+    ${pfCard('pf-deb', t('perf.debounce'), t('perf.debounceDesc'), bigSlider('debounce', 0, caps.debounceMax, c.debounce, 'ms', t('perf.debounceHint')))}
     <h4 class="pf-group">${t('perf.power')}</h4>
     ${pfCard('pf-sleep', t('perf.sleep'), t('perf.sleepDesc'),
       `<div class="pf-sleep-row">${never ? `<div class="pf-never"><b>∞</b><span>${t('perf.never')}</span></div>` : bigSlider('sleep', 1, 100, c.sleep, 'min', '')}
         <button class="pf-chip ${never ? 'on' : ''}" data-act="sleep-never">${never ? icon('check') : ''}${t('perf.neverSleep')}</button></div>`)}
-    <h4 class="pf-group">${t('perf.sensor')}</h4>
+    ${S ? `<h4 class="pf-group">${t('perf.sensor')}</h4>
     <div class="pf-toggles">
-      ${toggleTile('sensor-angle', !!(c.sensor & SENSOR.angleSnap), 'dpi', t('perf.angle'), t('perf.angleDesc'))}
-      ${toggleTile('sensor-motion', !!(c.sensor & SENSOR.motionSync), 'perf', 'Motion Sync', t('perf.motionDesc'), true)}
-      ${toggleTile('sensor-ripple', !!(c.sensor & SENSOR.ripple), 'wifi', t('perf.ripple'), t('perf.rippleDesc'), true)}
-    </div>
-    <div class="pf-pair">
-      ${pfCard('pf-lod', t('perf.lod') + EXP, t('perf.lodDesc'), seg('lod', [[1, '1 mm', t('perf.lod1')], [2, '2 mm', t('perf.lod2')]], c.lod === 2 ? 2 : 1))}
-      ${pfCard('pf-scroll', t('perf.scroll'), t('perf.scrollDesc'), seg('scroll', [[0, t('perf.normal'), ''], [1, t('perf.reversed'), '']], c.scroll === 1 ? 1 : 0))}
-    </div>
+      ${toggleTile('sensor-angle', !!(c.sensor & S.angleSnap), 'dpi', t('perf.angle'), t('perf.angleDesc'))}
+      ${toggleTile('sensor-motion', !!(c.sensor & S.motionSync), 'perf', 'Motion Sync', t('perf.motionDesc'), true)}
+      ${toggleTile('sensor-ripple', !!(c.sensor & S.ripple), 'wifi', t('perf.ripple'), t('perf.rippleDesc'), true)}
+    </div>` : ''}
+    ${caps.lod || caps.scroll ? `<div class="pf-pair">
+      ${caps.lod ? pfCard('pf-lod', t('perf.lod') + EXP, t('perf.lodDesc'), seg('lod', [[1, '1 mm', t('perf.lod1')], [2, '2 mm', t('perf.lod2')]], c.lod === 2 ? 2 : 1)) : ''}
+      ${caps.scroll ? pfCard('pf-scroll', t('perf.scroll'), t('perf.scrollDesc'), seg('scroll', [[0, t('perf.normal'), ''], [1, t('perf.reversed'), '']], c.scroll === 1 ? 1 : 0)) : ''}
+    </div>` : ''}
   </div>`;
 }
 
@@ -207,14 +210,14 @@ function othersPane(ctx) {
       <div class="ocard"><div><h3>${t('oth.mouseFw', { v: esc(st.firmware || '--') })}</h3>
         <p>${t('oth.mouseFwDesc')}</p></div>
         <button class="btn-white" disabled>${t('common.update')}</button></div>
-      <div class="ocard"><div><h3>${t('oth.rxFw', { v: esc(st.receiverFirmware || '--') })}</h3>
+      ${drv.caps.receiverFirmware ? `<div class="ocard"><div><h3>${t('oth.rxFw', { v: esc(st.receiverFirmware || '--') })}</h3>
         <p>${t(drv.isCable ? 'oth.rxCable' : 'oth.rxOk')}</p></div>
-        <button class="btn-white" disabled>${t('common.update')}</button></div>
+        <button class="btn-white" disabled>${t('common.update')}</button></div>` : ''}
       <div class="ocard"><div><h3>${t('oth.pair')}</h3>
         <p>${t('oth.pairMouse')}</p></div></div>
-      <div class="ocard"><div><h3>${t('oth.factory')}</h3>
+      ${drv.caps.factoryReset ? `<div class="ocard"><div><h3>${t('oth.factory')}</h3>
         <p>${t('oth.factoryMouse')}</p></div>
-        <button class="btn-white" data-act="factory">${t('common.restore')}</button></div>
+        <button class="btn-white" data-act="factory">${t('common.restore')}</button></div>` : ''}
     </div>
   </div>`;
 }
@@ -260,6 +263,8 @@ export function bindMousePane(root, ctx) {
   const { st, ui } = ctx;
   const c = st.config;
   if (!c) return;
+  const caps = ctx.drv.caps;
+  const DEF = caps.defaults;
   const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, (e) => fn(el, e)));
   const clamp = (v) => Math.round(Math.min(st.dpiRange.max, Math.max(st.dpiRange.min, v)) / 50) * 50;
   const setDpi = (i, v) => { const dpis = [...c.dpis]; dpis[i] = clamp(v); return ctx.write({ dpis }); };
@@ -281,7 +286,7 @@ export function bindMousePane(root, ctx) {
     if (i === c.dpiIndex) { const now = root.querySelector('[data-dz-now]'); if (now) now.textContent = v; }
   });
   on('[data-act="dpi-slider"]', 'change', (el) => setDpi(+el.dataset.i, posToDpi(+el.value, st.dpiRange)));
-  on('[data-act="dpi-reset"]', 'click', () => ctx.write({ dpis: [...DEFAULT_CONFIG.dpis], dpiCount: 6, dpiIndex: DEFAULT_CONFIG.dpiIndex }));
+  on('[data-act="dpi-reset"]', 'click', () => ctx.write({ dpis: [...DEF.dpis], dpiCount: 6, dpiIndex: DEF.dpiIndex }));
 
   // Desempenho
   const bindSlider = (act, write) => {
@@ -299,15 +304,17 @@ export function bindMousePane(root, ctx) {
   on('[data-act="lod"]', 'click', (el) => ctx.write({ lod: +el.dataset.v }));
   on('[data-act="scroll"]', 'click', (el) => ctx.write({ scroll: +el.dataset.v }));
   const flag = (act, bit) => on(`[data-act="${act}"]`, 'click', () => ctx.write({ sensor: (c.sensor === 0xff ? 0 : c.sensor) ^ bit }));
-  flag('sensor-ripple', SENSOR.ripple);
-  flag('sensor-angle', SENSOR.angleSnap);
-  flag('sensor-motion', SENSOR.motionSync);
+  if (caps.sensor) {
+    flag('sensor-ripple', caps.sensor.ripple);
+    flag('sensor-angle', caps.sensor.angleSnap);
+    flag('sensor-motion', caps.sensor.motionSync);
+  }
 
   // Outros
   on('[data-act="factory"]', 'click', async () => {
     const ok = await ctx.confirm(t('oth.factoryQ'), t('oth.factoryMouseQ'));
     if (!ok) return;
-    await ctx.write({ ...DEFAULT_CONFIG, dpis: [...DEFAULT_CONFIG.dpis] }, true);
+    await ctx.write({ ...DEF, dpis: [...DEF.dpis] }, true);
     await ctx.writeKeys(DEFAULT_KEYS.map((k) => ({ ...k })));
   });
 

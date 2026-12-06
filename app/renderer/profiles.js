@@ -207,7 +207,8 @@ const keyboardAdapter = (drv) => ({
 });
 
 export function adapterFor(drv) {
-  if (drv.kind === 'mouse' && typeof drv.writeConfig === 'function') return mouseAdapter(drv);
+  // Perfis do mouse guardam botões e config no formato do G3 V2: só para quem declara suporte.
+  if (drv.kind === 'mouse' && typeof drv.writeConfig === 'function' && drv.caps?.profiles !== false) return mouseAdapter(drv);
   if (drv.kind === 'keyboard' && typeof drv.writePerformance === 'function') return keyboardAdapter(drv);
   return null;
 }

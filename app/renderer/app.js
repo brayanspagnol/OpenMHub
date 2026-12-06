@@ -339,7 +339,9 @@ function renderDevice() {
   const item = logicalDevices().find((x) => x.id === state.current);
   if (!item) { state.view = 'home'; return renderHome(); }
   const { drv, st } = item;
-  const tabs = drv.kind === 'headset' ? headsetTabs(drv) : TABS[drv.kind] || TABS.mouse;
+  let tabs = drv.kind === 'headset' ? headsetTabs(drv) : TABS[drv.kind] || TABS.mouse;
+  // Mouse sem remapeamento de botões (ainda) não mostra a aba Botões.
+  if (drv.kind === 'mouse' && drv.caps?.keys === false) tabs = tabs.filter(([id]) => id !== 'keymap');
   const modeName = { wired: t('mode.wiredUsb'), '2.4g': t('mode.24g'), bt: 'Bluetooth' }[st.mode] || t('common.unknown');
   let pane;
   if (state.tab === 'overview') {

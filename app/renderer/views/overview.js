@@ -1,7 +1,6 @@
 // Visão geral do aparelho: grade de blocos (foto + nome, anel de bateria, números e ficha).
 // Cada bloco com número leva à aba onde aquilo é ajustado.
 import { icon, batteryIcon } from '../icons.js';
-import { RATES } from '../drivers/g3v2.js';
 import { LIGHT_EFFECTS } from '../data/keyboard-ut98.js';
 import { t } from '../i18n.js';
 import { eqName, autoOffMin } from './headset.js';
@@ -79,19 +78,25 @@ function mouseBody(ctx, item) {
   const c = st.config;
   if (!c) return `<div class="ov-wait">${t(st.online === false ? 'ov.mouseOff' : 'ov.readingMouse')}</div>`;
   const pips = c.dpis.slice(0, c.dpiCount).map((_, i) => `<i class="${i === c.dpiIndex ? 'on' : ''}"></i>`).join('');
+  const caps = drv.caps;
+  const S = caps.sensor;
+  const rateFoot = drv.isCable ? (caps.rateOnCable ? 'via.cable' : 'ov.fixedCable') : 'ov.viaReceiver';
+  const flags = [
+    S && flag(!!(c.sensor & S.angleSnap), t('perf.angle')),
+    S && flag(!!(c.sensor & S.motionSync), 'Motion Sync'),
+    S && flag(!!(c.sensor & S.ripple), t('perf.ripple')),
+    caps.scroll && flag(c.scroll === 1, t('ov.reversed')),
+    caps.lod && `<span class="ov-flag on plain">LOD ${c.lod === 1 || c.lod === 2 ? c.lod + ' mm' : t('common.default')}</span>`,
+  ].filter(Boolean);
   return `
     ${tile({ tab: 'dpi', ic: 'dpi', label: t('ov.dpiNow'), value: c.dpis[c.dpiIndex], foot: `<span class="ov-pips">${pips}</span>${t('dpi.levelOf', { n: c.dpiIndex + 1, count: c.dpiCount })}` })}
-    ${tile({ tab: 'perf', ic: 'perf', label: t('ov.pollingRate'), value: st.pollingRate ?? RATES[c.rateIdx] ?? '--', unit: 'Hz', foot: t(drv.isCable ? 'ov.fixedCable' : 'ov.viaReceiver') })}
+    ${tile({ tab: 'perf', ic: 'perf', label: t('ov.pollingRate'), value: st.pollingRate ?? caps.rates[c.rateIdx] ?? '--', unit: 'Hz', foot: t(rateFoot) })}
     ${tile({ tab: 'perf', ic: 'moon', label: t('ov.sleep'), value: c.sleep || '∞', unit: c.sleep ? 'min' : '', foot: t(c.sleep ? 'ov.mouseSleeps' : 'ov.neverSleeps') })}
     ${tile({ tab: 'perf', ic: 'keymap', label: t('ov.debounce'), value: c.debounce, unit: 'ms', foot: t(c.debounce < 4 ? 'ov.debounceLow' : 'ov.debounceOk') })}
-    ${shell('ov-sensor', `<span class="ov-label">${t('perf.sensor')}</span>
+    ${flags.length ? shell('ov-sensor', `<span class="ov-label">${t('perf.sensor')}</span>
       <div class="ov-flags">
-        ${flag(!!(c.sensor & 1), t('perf.angle'))}
-        ${flag(!!(c.sensor & 32), 'Motion Sync')}
-        ${flag(!!(c.sensor & 16), t('perf.ripple'))}
-        ${flag(c.scroll === 1, t('ov.reversed'))}
-        <span class="ov-flag on plain">LOD ${c.lod === 1 || c.lod === 2 ? c.lod + ' mm' : t('common.default')}</span>
-      </div>`, 'data-go-tab="perf" role="button" tabindex="0"')}
+        ${flags.join('\n        ')}
+      </div>`, 'data-go-tab="perf" role="button" tabindex="0"') : ''}
     ${specs([[t('ov.model'), st.name || drv.name], ['Firmware', st.firmware], [t('ov.receiver'), st.receiverFirmware], ['USB', `${drv.productName} · ${item.key}`]])}`;
 }
 
