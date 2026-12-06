@@ -37,6 +37,7 @@ The app is in English, Brazilian Portuguese, Spanish and French.
 | Device | USB ID | Status |
 |---|---|---|
 | G3 V2 mouse (cable and 2.4G receiver) | 3837:418c, 3837:4245 | Everything |
+| A5 V3 mouse (2.4G receiver) | 3837:100b, 3837:100a | DPI, polling rate, debounce and sleep; no button remapping yet; 1K receiver and cable untested |
 | UT98 / G98 V2 keyboard (2.4G dongle and cable) | 41e4:2004, 41e4:2203 | Everything |
 | X9 headset | 3837:6045 | Battery and sound mode confirmed by a user; lights untested |
 | G9 PRO, V9 PRO, S9 PRO, V9 headsets (shared dongle) | 291d:385d | Untested |
