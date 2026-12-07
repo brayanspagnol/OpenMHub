@@ -1,7 +1,7 @@
 {
   "name": "mhub-linux",
   "productName": "OpenMHub",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Unofficial open-source configurator for MCHOSE mice, keyboards and headsets on Linux",
   "main": "main.js",
   "license": "MIT",

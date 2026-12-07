@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
 ### Added
 
 - A5 V3 mouse, by cable or on its 2.4G receiver: battery, charging, firmware, DPI stages and the active stage, polling rate up to 8000 Hz, debounce, sleep and button remapping (mouse buttons, scroll, DPI, media, keys and shortcuts, with the same list of functions as the G3 V2). Every change is read back from the mouse before it shows as saved, and the mouse's original settings are kept before the first change. The protocol was ported from [mchose-linux](https://github.com/alexfrih/mchose-linux) (MIT). Profiles work too and keep the DPI stages, polling rate, debounce, sleep and buttons. Macros, lift-off distance and sensor options are not available on this mouse yet, and the 1K receiver (3837:100a) is untested.
@@ -175,7 +177,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.1...v0.5.0
