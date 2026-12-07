@@ -1,9 +1,9 @@
 // Abas do mouse (Botões, DPI, Desempenho, Outros), no layout do M HUB.
 import { icon } from '../icons.js';
 import { mouseRender } from '../renders.js';
-import { RATES, SENSOR, DEFAULT_CONFIG, DEFAULT_KEYS, MACRO_TYPE } from '../drivers/g3v2.js';
+import { MACRO_TYPE } from '../drivers/g3v2.js';
+import G3_KEYS from '../data/mouse-keys.js';
 import { macroListHtml, bindMacroList, macroName } from './macros.js';
-import KEYS from '../data/mouse-keys.js';
 import { t } from '../i18n.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -69,13 +69,19 @@ const CATS = [
 ];
 const keyLabel = (k) => t('fn.' + k.name, null, k.name.replace('LWindows', 'Super'));
 
-const ALL_KEYS = Object.values(KEYS).flatMap((groups) => groups.flatMap((g) => g.keys));
+// Cada família de mouse codifica as funções do seu jeito: a tabela vem do driver.
+const allKeys = new WeakMap();
+const keysOf = (table) => {
+  if (!allKeys.has(table)) allKeys.set(table, Object.values(table).flatMap((groups) => groups.flatMap((g) => g.keys)));
+  return allKeys.get(table);
+};
 const sameKey = (a, b) => a && b && a.type === b.type && a.code1 === b.code1 && a.code2 === b.code2 && a.code3 === b.code3;
+// Os tipos 0x70 (macro) e 32 (desativado) são do G3 V2; nos mouses RealTek o tipo vai só até 15.
 export function keyName(k, drv = null) {
   if (!k) return '--';
   if (k.type === MACRO_TYPE) return drv ? `Macro: ${macroName(k, drv)}` : `Macro ${k.code1 + 1}`;
   if (k.type === 32 && k.code1 === 0) return t('fn.forbidden');
-  const f = ALL_KEYS.find((x) => sameKey(x, k));
+  const f = keysOf(drv?.caps.keyTable || G3_KEYS).find((x) => sameKey(x, k));
   return f ? keyLabel(f) : t('fn.code', { code: `${k.type}:${k.code1}:${k.code2}` });
 }
 
@@ -87,7 +93,7 @@ export function mousePane(tab, ctx) {
   if (tab === 'dpi') return dpiPane(ctx);
   if (tab === 'perf') return perfPane(ctx);
   if (tab === 'others') return othersPane(ctx);
-  if (tab === 'keymap') return keymapPane(ctx);
+  if (tab === 'keymap' && ctx.drv.caps.keys) return keymapPane(ctx);
   return '';
 }
 
@@ -153,7 +159,7 @@ function slider(act, min, max, value, unit, color = 'var(--accent)') {
 }
 
 // Desempenho em três grupos: resposta, energia e sensor.
-const LATENCY = { 125: '8 ms', 250: '4 ms', 500: '2 ms', 1000: '1 ms' };
+const LATENCY = { 125: '8 ms', 250: '4 ms', 500: '2 ms', 1000: '1 ms', 2000: '0.5 ms', 4000: '0.25 ms', 8000: '0.125 ms' };
 export function seg(act, opts, cur) {
   return `<div class="pf-seg">${opts.map(([v, label, hint]) => `<button class="${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}"><b>${label}</b>${hint ? `<small>${hint}</small>` : ''}</button>`).join('')}</div>`;
 }
@@ -175,27 +181,30 @@ export const pfCard = (cls, title, desc, body) => `<section class="ov-shell ${cl
 
 function perfPane({ st, drv }) {
   const c = st.config;
+  const caps = drv.caps;
   const never = c.sleep === 0;
-  const rate = drv.isCable ? 1000 : RATES[c.rateIdx];
+  // No G3 V2 a taxa pelo cabo é fixa em 1000 Hz; outros mouses mudam a taxa também pelo cabo.
+  const fixed = drv.isCable && !caps.rateOnCable;
+  const S = caps.sensor;
   return `<div class="pf">
     <h4 class="pf-group">${t('perf.response')}</h4>
-    ${pfCard('pf-rate', t('ov.pollingRate'), t(drv.isCable ? 'perf.rateCable' : 'perf.rateDesc'),
-      drv.isCable ? seg('none', [[1000, '1000 Hz', '1 ms']], 1000) : seg('rate', RATES.map((r, i) => [i, `${r} Hz`, LATENCY[r]]), c.rateIdx))}
-    ${pfCard('pf-deb', t('perf.debounce'), t('perf.debounceDesc'), bigSlider('debounce', 0, 20, c.debounce, 'ms', t('perf.debounceHint')))}
+    ${pfCard('pf-rate', t('ov.pollingRate'), t(fixed ? 'perf.rateCable' : 'perf.rateDesc'),
+      fixed ? seg('none', [[1000, '1000 Hz', '1 ms']], 1000) : seg('rate', caps.rates.map((r, i) => [i, `${r} Hz`, LATENCY[r]]), c.rateIdx))}
+    ${pfCard('pf-deb', t('perf.debounce'), t('perf.debounceDesc'), bigSlider('debounce', 0, caps.debounceMax, c.debounce, 'ms', t('perf.debounceHint')))}
     <h4 class="pf-group">${t('perf.power')}</h4>
     ${pfCard('pf-sleep', t('perf.sleep'), t('perf.sleepDesc'),
       `<div class="pf-sleep-row">${never ? `<div class="pf-never"><b>∞</b><span>${t('perf.never')}</span></div>` : bigSlider('sleep', 1, 100, c.sleep, 'min', '')}
         <button class="pf-chip ${never ? 'on' : ''}" data-act="sleep-never">${never ? icon('check') : ''}${t('perf.neverSleep')}</button></div>`)}
-    <h4 class="pf-group">${t('perf.sensor')}</h4>
+    ${S ? `<h4 class="pf-group">${t('perf.sensor')}</h4>
     <div class="pf-toggles">
-      ${toggleTile('sensor-angle', !!(c.sensor & SENSOR.angleSnap), 'dpi', t('perf.angle'), t('perf.angleDesc'))}
-      ${toggleTile('sensor-motion', !!(c.sensor & SENSOR.motionSync), 'perf', 'Motion Sync', t('perf.motionDesc'), true)}
-      ${toggleTile('sensor-ripple', !!(c.sensor & SENSOR.ripple), 'wifi', t('perf.ripple'), t('perf.rippleDesc'), true)}
-    </div>
-    <div class="pf-pair">
-      ${pfCard('pf-lod', t('perf.lod') + EXP, t('perf.lodDesc'), seg('lod', [[1, '1 mm', t('perf.lod1')], [2, '2 mm', t('perf.lod2')]], c.lod === 2 ? 2 : 1))}
-      ${pfCard('pf-scroll', t('perf.scroll'), t('perf.scrollDesc'), seg('scroll', [[0, t('perf.normal'), ''], [1, t('perf.reversed'), '']], c.scroll === 1 ? 1 : 0))}
-    </div>
+      ${toggleTile('sensor-angle', !!(c.sensor & S.angleSnap), 'dpi', t('perf.angle'), t('perf.angleDesc'))}
+      ${toggleTile('sensor-motion', !!(c.sensor & S.motionSync), 'perf', 'Motion Sync', t('perf.motionDesc'), true)}
+      ${toggleTile('sensor-ripple', !!(c.sensor & S.ripple), 'wifi', t('perf.ripple'), t('perf.rippleDesc'), true)}
+    </div>` : ''}
+    ${caps.lod || caps.scroll ? `<div class="pf-pair">
+      ${caps.lod ? pfCard('pf-lod', t('perf.lod') + EXP, t('perf.lodDesc'), seg('lod', [[1, '1 mm', t('perf.lod1')], [2, '2 mm', t('perf.lod2')]], c.lod === 2 ? 2 : 1)) : ''}
+      ${caps.scroll ? pfCard('pf-scroll', t('perf.scroll'), t('perf.scrollDesc'), seg('scroll', [[0, t('perf.normal'), ''], [1, t('perf.reversed'), '']], c.scroll === 1 ? 1 : 0)) : ''}
+    </div>` : ''}
   </div>`;
 }
 
@@ -207,32 +216,33 @@ function othersPane(ctx) {
       <div class="ocard"><div><h3>${t('oth.mouseFw', { v: esc(st.firmware || '--') })}</h3>
         <p>${t('oth.mouseFwDesc')}</p></div>
         <button class="btn-white" disabled>${t('common.update')}</button></div>
-      <div class="ocard"><div><h3>${t('oth.rxFw', { v: esc(st.receiverFirmware || '--') })}</h3>
+      ${drv.caps.receiverFirmware ? `<div class="ocard"><div><h3>${t('oth.rxFw', { v: esc(st.receiverFirmware || '--') })}</h3>
         <p>${t(drv.isCable ? 'oth.rxCable' : 'oth.rxOk')}</p></div>
-        <button class="btn-white" disabled>${t('common.update')}</button></div>
+        <button class="btn-white" disabled>${t('common.update')}</button></div>` : ''}
       <div class="ocard"><div><h3>${t('oth.pair')}</h3>
         <p>${t('oth.pairMouse')}</p></div></div>
-      <div class="ocard"><div><h3>${t('oth.factory')}</h3>
+      ${drv.caps.factoryReset ? `<div class="ocard"><div><h3>${t('oth.factory')}</h3>
         <p>${t('oth.factoryMouse')}</p></div>
-        <button class="btn-white" data-act="factory">${t('common.restore')}</button></div>
+        <button class="btn-white" data-act="factory">${t('common.restore')}</button></div>` : ''}
     </div>
   </div>`;
 }
 
 function keymapPane(ctx) {
   const { st, ui, drv } = ctx;
-  const keys = st.keys || DEFAULT_KEYS;
+  const { keyTable, defaultKeys, macros } = drv.caps;
+  const keys = st.keys || defaultKeys;
   const sel = ui.keySel ?? 0;
-  const cat = ui.keyCat || 'system';
+  const cat = ui.keyCat === 'macros' && !macros ? 'system' : ui.keyCat || 'system';
   const q = (ui.keySearch || '').trim().toLowerCase();
-  const groups = (KEYS[cat] || [])
+  const groups = (keyTable[cat] || [])
     .map((g) => ({ ...g, keys: g.keys.filter((k) => !q || keyLabel(k).toLowerCase().includes(q) || k.name.toLowerCase().includes(q)) }))
     .filter((g) => g.keys.length);
   const all = keyLabel;
   return `<div class="keymap">
     <div class="kpanel">
       <div class="ksearch">${icon('search')}<input data-act="key-search" placeholder="${t('common.searchFn')}" value="${esc(ui.keySearch || '')}"></div>
-      <div class="kcats">${CATS.map(([id, label]) => `<button class="kcat ${cat === id ? 'on' : ''}" data-act="key-cat" data-v="${id}">${label}</button>`).join('')}</div>
+      <div class="kcats">${CATS.filter(([id]) => id !== 'macros' || macros).map(([id, label]) => `<button class="kcat ${cat === id ? 'on' : ''}" data-act="key-cat" data-v="${id}">${label}</button>`).join('')}</div>
       <p class="khint">${t('km.hint')}</p>
       <div class="klist">
         ${cat === 'macros' ? macroListHtml(ctx, keys, sel, q) : groups.map((g) => {
@@ -260,6 +270,8 @@ export function bindMousePane(root, ctx) {
   const { st, ui } = ctx;
   const c = st.config;
   if (!c) return;
+  const caps = ctx.drv.caps;
+  const DEF = caps.defaults;
   const on = (sel, ev, fn) => root.querySelectorAll(sel).forEach((el) => el.addEventListener(ev, (e) => fn(el, e)));
   const clamp = (v) => Math.round(Math.min(st.dpiRange.max, Math.max(st.dpiRange.min, v)) / 50) * 50;
   const setDpi = (i, v) => { const dpis = [...c.dpis]; dpis[i] = clamp(v); return ctx.write({ dpis }); };
@@ -281,7 +293,7 @@ export function bindMousePane(root, ctx) {
     if (i === c.dpiIndex) { const now = root.querySelector('[data-dz-now]'); if (now) now.textContent = v; }
   });
   on('[data-act="dpi-slider"]', 'change', (el) => setDpi(+el.dataset.i, posToDpi(+el.value, st.dpiRange)));
-  on('[data-act="dpi-reset"]', 'click', () => ctx.write({ dpis: [...DEFAULT_CONFIG.dpis], dpiCount: 6, dpiIndex: DEFAULT_CONFIG.dpiIndex }));
+  on('[data-act="dpi-reset"]', 'click', () => ctx.write({ dpis: [...DEF.dpis], dpiCount: 6, dpiIndex: DEF.dpiIndex }));
 
   // Desempenho
   const bindSlider = (act, write) => {
@@ -299,16 +311,18 @@ export function bindMousePane(root, ctx) {
   on('[data-act="lod"]', 'click', (el) => ctx.write({ lod: +el.dataset.v }));
   on('[data-act="scroll"]', 'click', (el) => ctx.write({ scroll: +el.dataset.v }));
   const flag = (act, bit) => on(`[data-act="${act}"]`, 'click', () => ctx.write({ sensor: (c.sensor === 0xff ? 0 : c.sensor) ^ bit }));
-  flag('sensor-ripple', SENSOR.ripple);
-  flag('sensor-angle', SENSOR.angleSnap);
-  flag('sensor-motion', SENSOR.motionSync);
+  if (caps.sensor) {
+    flag('sensor-ripple', caps.sensor.ripple);
+    flag('sensor-angle', caps.sensor.angleSnap);
+    flag('sensor-motion', caps.sensor.motionSync);
+  }
 
   // Outros
   on('[data-act="factory"]', 'click', async () => {
     const ok = await ctx.confirm(t('oth.factoryQ'), t('oth.factoryMouseQ'));
     if (!ok) return;
-    await ctx.write({ ...DEFAULT_CONFIG, dpis: [...DEFAULT_CONFIG.dpis] }, true);
-    await ctx.writeKeys(DEFAULT_KEYS.map((k) => ({ ...k })));
+    await ctx.write({ ...DEF, dpis: [...DEF.dpis] }, true);
+    await ctx.writeKeys(caps.defaultKeys.map((k) => ({ ...k })));
   });
 
   // Botões
@@ -330,17 +344,17 @@ export function bindMousePane(root, ctx) {
   on('[data-act="key-set"]', 'click', async (el) => {
     const [type, code1, code2, code3] = JSON.parse(el.dataset.k);
     const sel = ui.keySel ?? 0;
-    const keys = (st.keys || DEFAULT_KEYS).map((k) => ({ ...k }));
+    const keys = (st.keys || caps.defaultKeys).map((k) => ({ ...k }));
     // O botão esquerdo precisa continuar clicando em algum lugar: não deixamos desativar.
-    if (sel === 0 && !(type === 32 && code1 === 1)) {
+    if (sel === 0 && !sameKey({ type, code1, code2, code3 }, caps.defaultKeys[0])) {
       const ok = await ctx.confirm(t('km.leftQ'), t('km.leftQBody'));
       if (!ok) return;
     }
     keys[sel] = { type, code1, code2, code3 };
     ctx.writeKeys(keys);
   });
-  on('[data-act="keys-reset"]', 'click', () => ctx.writeKeys(DEFAULT_KEYS.map((k) => ({ ...k }))));
+  on('[data-act="keys-reset"]', 'click', () => ctx.writeKeys(caps.defaultKeys.map((k) => ({ ...k }))));
 
   // Macros
-  bindMacroList(root, ctx);
+  if (caps.macros) bindMacroList(root, ctx);
 }

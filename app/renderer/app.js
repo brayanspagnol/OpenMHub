@@ -4,7 +4,8 @@ import { createDriver } from './drivers/index.js';
 import { mousePane, bindMousePane } from './views/mouse.js';
 import { headsetPane, bindHeadsetPane, headsetTabs } from './views/headset.js';
 import { audioRefs } from './views/headset-audio.js';
-import { profilesSidebar, bindProfilesSidebar } from './views/profiles.js';
+import { profilesSidebar, bindProfilesSidebar, activateProfile } from './views/profiles.js';
+import { adapterFor, loadProfiles, activeIndex } from './profiles.js';
 import { overviewPane, bindOverview } from './views/overview.js';
 import { testerPage, bindTester, TESTER_ICON } from './views/tester.js';
 import { settingsPage, bindSettings, morph } from './views/settings.js';
@@ -144,10 +145,29 @@ async function pollAll() {
 function reportStatus() {
   const list = logicalDevices().map(({ id, drv, st }) => ({
     id, name: st.name || drv.name, kind: drv.kind, battery: st.battery ?? null, charging: !!st.charging,
-    mode: st.mode, online: st.online, sleeping: !!st.sleeping,
+    mode: st.mode, online: st.online, sleeping: !!st.sleeping, profiles: trayProfiles(drv, st),
   }));
   try { window.mhub?.status?.(list); } catch { /* sem processo principal (teste) */ }
 }
+
+// Perfis do app para o menu da bandeja: nomes e o ativo (-1 = o que está no aparelho).
+// Só quando dá para trocar agora; sem isso a bandeja não mostra o submenu.
+function trayProfiles(drv, st) {
+  const ad = adapterFor(drv);
+  if (!ad || !ad.ready() || st.online === false || st.sleeping) return null;
+  const list = loadProfiles(ad.storageKey);
+  return list.length ? { names: list.map((p) => p.name), active: activeIndex(list) } : null;
+}
+
+// Clique num perfil no menu da bandeja: mesma ativação da barra lateral.
+try {
+  window.mhub?.onTrayProfile?.(async ({ id, index } = {}) => {
+    const item = logicalDevices().find((x) => x.id === id);
+    if (!item || !Number.isInteger(index) || index < -1) return;
+    await activateProfile(ctxFor(item), index, () => render(true));
+    reportStatus();
+  });
+} catch { /* sem processo principal (teste) */ }
 
 navigator.hid.addEventListener('connect', () => rescan());
 navigator.hid.addEventListener('disconnect', () => rescan());
@@ -339,7 +359,9 @@ function renderDevice() {
   const item = logicalDevices().find((x) => x.id === state.current);
   if (!item) { state.view = 'home'; return renderHome(); }
   const { drv, st } = item;
-  const tabs = drv.kind === 'headset' ? headsetTabs(drv) : TABS[drv.kind] || TABS.mouse;
+  let tabs = drv.kind === 'headset' ? headsetTabs(drv) : TABS[drv.kind] || TABS.mouse;
+  // Mouse sem remapeamento de botões (ainda) não mostra a aba Botões.
+  if (drv.kind === 'mouse' && drv.caps?.keys === false) tabs = tabs.filter(([id]) => id !== 'keymap');
   const modeName = { wired: t('mode.wiredUsb'), '2.4g': t('mode.24g'), bt: 'Bluetooth' }[st.mode] || t('common.unknown');
   let pane;
   if (state.tab === 'overview') {

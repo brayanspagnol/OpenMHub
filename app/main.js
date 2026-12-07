@@ -37,6 +37,7 @@ const TEXT = {
     wired: 'cable', noDevices: 'No devices', open: 'Open {app}', quit: 'Quit',
     lowTitle: 'Low battery', lowBody: '{name} is at {n}% battery.', fullTitle: 'Fully charged', fullBody: '{name} is at 100% battery.',
     lockOn: '{lock} on', lockOff: '{lock} off', autostartComment: 'Battery and settings for MCHOSE peripherals',
+    profile: '{name} profile', onDevice: 'On the device',
     updTitle: 'New OpenMHub version', updBody: 'Version {v} is available. Open the settings to update.',
   },
   'pt-BR': {
@@ -44,6 +45,7 @@ const TEXT = {
     wired: 'cabo', noDevices: 'Nenhum dispositivo', open: 'Abrir {app}', quit: 'Sair',
     lowTitle: 'Bateria fraca', lowBody: '{name} está com {n}% de bateria.', fullTitle: 'Carga completa', fullBody: '{name} está com 100% de bateria.',
     lockOn: '{lock} ativado', lockOff: '{lock} desativado', autostartComment: 'Bateria e configurações dos periféricos MCHOSE',
+    profile: 'Perfil do {name}', onDevice: 'No aparelho',
     updTitle: 'Versão nova do OpenMHub', updBody: 'A versão {v} está disponível. Abra as configurações para atualizar.',
   },
   es: {
@@ -51,6 +53,7 @@ const TEXT = {
     wired: 'cable', noDevices: 'No hay dispositivos', open: 'Abrir {app}', quit: 'Salir',
     lowTitle: 'Batería baja', lowBody: '{name} tiene un {n}\u00a0% de batería.', fullTitle: 'Carga completa', fullBody: '{name} tiene un 100\u00a0% de batería.',
     lockOn: '{lock} activado', lockOff: '{lock} desactivado', autostartComment: 'Batería y configuración de periféricos MCHOSE',
+    profile: 'Perfil de {name}', onDevice: 'En el dispositivo',
     updTitle: 'Nueva versión de OpenMHub', updBody: 'La versión {v} está disponible. Abre la configuración para actualizar.',
   },
   fr: {
@@ -58,6 +61,7 @@ const TEXT = {
     wired: 'câble', noDevices: 'Aucun périphérique', open: 'Ouvrir {app}', quit: 'Quitter',
     lowTitle: 'Batterie faible', lowBody: 'Batterie de {name}\u202f: {n}\u202f%.', fullTitle: 'Charge complète', fullBody: 'Batterie de {name}\u202f: 100\u202f%.',
     lockOn: '{lock} activé', lockOff: '{lock} désactivé', autostartComment: 'Batterie et réglages des périphériques MCHOSE',
+    profile: 'Profil de {name}', onDevice: 'Sur le périphérique',
     updTitle: 'Nouvelle version d’OpenMHub', updBody: 'La version {v} est disponible. Ouvrez les réglages pour mettre à jour.',
   },
 };
@@ -337,8 +341,19 @@ function updateTray() {
   const items = lines.length
     ? lines.map((label) => ({ label, enabled: false }))
     : [{ label: tr('noDevices'), enabled: false }];
+  // Troca rápida de perfil: um submenu por aparelho com perfis do app.
+  const pick = (id, index) => () => win?.webContents.send('tray-profile', { id, index });
+  const profileMenus = devices.filter((d) => d.profiles).map((d) => ({
+    label: tr('profile', { name: d.name || tr('device') }),
+    submenu: [
+      { label: tr('onDevice'), type: 'radio', checked: d.profiles.active === -1, click: pick(d.id, -1) },
+      { type: 'separator' },
+      ...d.profiles.names.map((n, i) => ({ label: n.replace(/&/g, '&&'), type: 'radio', checked: d.profiles.active === i, click: pick(d.id, i) })),
+    ],
+  }));
   tray.setContextMenu(Menu.buildFromTemplate([
     ...items,
+    ...(profileMenus.length ? [{ type: 'separator' }, ...profileMenus] : []),
     { type: 'separator' },
     { label: tr('open', { app: NAME }), click: showWindow },
     { label: tr('quit'), click: () => { quitting = true; app.quit(); } },
@@ -389,6 +404,14 @@ function checkBattery(d) {
   alerts.set(d.id, st);
 }
 
+// Perfis do app (até 6 nomes) e o ativo; -1 = o que está no aparelho.
+function cleanProfiles(p) {
+  if (!p || !Array.isArray(p.names) || !p.names.length) return null;
+  const names = p.names.slice(0, 6).map((n) => String(n ?? '').slice(0, 24));
+  const active = Number.isInteger(p.active) && p.active >= -1 && p.active < names.length ? p.active : -1;
+  return { names, active };
+}
+
 function onStatus(list) {
   if (!Array.isArray(list)) return;
   devices = list.filter((d) => d && typeof d === 'object').map((d) => ({
@@ -400,6 +423,7 @@ function onStatus(list) {
     mode: d.mode,
     online: d.online,
     sleeping: !!d.sleeping,
+    profiles: cleanProfiles(d.profiles),
   }));
   devices.forEach(checkBattery);
   const key = JSON.stringify(devices);

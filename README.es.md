@@ -37,6 +37,7 @@ La aplicación está en inglés, portugués de Brasil, español y francés.
 | Dispositivo | ID USB | Estado |
 |---|---|---|
 | Ratón G3 V2 (cable y receptor 2.4G) | 3837:418c, 3837:4245 | Completo |
+| Ratón A5 V3 (cable y receptor 2.4G) | 3837:4022, 3837:100b, 3837:100a | DPI, tasa de sondeo, debounce, suspensión y reasignación de botones; aún sin macros; receptor 1K sin probar |
 | Teclado UT98 / G98 V2 (dongle 2.4G y cable) | 41e4:2004, 41e4:2203 | Completo |
 | Auriculares X9 | 3837:6045 | Batería y modo de sonido confirmados por un usuario; luces sin probar |
 | Auriculares V9 PRO | 291d:385d | Batería, firmware, modo de sonido y pestaña Audio probados |

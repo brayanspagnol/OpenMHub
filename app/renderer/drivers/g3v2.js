@@ -4,6 +4,7 @@
 // Nos pacotes de configuração, o offset do pedido é igual ao da resposta.
 import { HidDriver, hex } from './base.js';
 import { t } from '../i18n.js';
+import KEY_TABLE from '../data/mouse-keys.js';
 
 const DPI_12K = { min: 200, max: 12000, marks: [200, 2000, 4000, 6000, 8000, 10000, 12000] };
 const DPI_26K = { min: 200, max: 26000, marks: [200, 2200, 4200, 6200, 8000, 12000, 20000, 26000] };
@@ -63,6 +64,12 @@ export class G3V2Driver extends HidDriver {
     this.model = m;
     this.isCable = m.wired;
     this.identity = 'mchose-' + m.name.toLowerCase().replace(/\s+/g, '-');
+    // O que a interface mostra para este mouse (cada família de mouse declara o seu).
+    this.caps = {
+      rates: RATES, dpi: m.dpi, defaults: DEFAULT_CONFIG,
+      keys: true, keyTable: KEY_TABLE, defaultKeys: DEFAULT_KEYS, macros: true, sensor: SENSOR, lod: true, scroll: true, factoryReset: true, profiles: true,
+      rateOnCable: false, debounceMax: 20, receiverFirmware: true,
+    };
     this.firmware = null;
     this.receiverFirmware = null;
     this.config = null;

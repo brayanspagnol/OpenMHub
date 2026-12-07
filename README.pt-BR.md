@@ -37,6 +37,7 @@ O app está em inglês, português do Brasil, espanhol e francês.
 | Aparelho | ID USB | Situação |
 |---|---|---|
 | Mouse G3 V2 (cabo e receptor 2.4G) | 3837:418c, 3837:4245 | Tudo |
+| Mouse A5 V3 (cabo e receptor 2.4G) | 3837:4022, 3837:100b, 3837:100a | DPI, taxa de polling, debounce, repouso e remapeamento de botões; macros ainda não; receptor 1K não testado |
 | Teclado UT98 / G98 V2 (dongle 2.4G e cabo) | 41e4:2004, 41e4:2203 | Tudo |
 | Headset X9 | 3837:6045 | Bateria e modo de som confirmados por um usuário; luzes não testadas |
 | Headset V9 PRO | 291d:385d | Bateria, firmware, modo de som e aba Áudio testados |
