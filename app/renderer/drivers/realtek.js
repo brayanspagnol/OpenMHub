@@ -7,6 +7,20 @@
 // Portado de mchose-linux (https://github.com/alexfrih/mchose-linux, MIT, Alexandre Frih),
 // que documenta o protocolo em PROTOCOL.md e o verificou num L7 Pro. Os valores por modelo
 // (DPI máximo, taxas, LOD) vêm do mouseDiffConfig do M HUB web.
+//
+// Copyright (c) 2026 Alexandre Frih
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction,
+// including without limitation the rights to use, copy, modify, merge, publish, distribute,
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+// The above copyright notice and this permission notice shall be included in all copies or
+// substantial portions of the Software.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+// NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+// OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+// CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 import { HidDriver, hex, sleep } from './base.js';
 import { t } from '../i18n.js';
 import KEY_TABLE, { DEFAULT_KEYS } from '../data/mouse-keys-realtek.js';
@@ -180,12 +194,12 @@ export class RealtekMouseDriver extends HidDriver {
   }
 
   // 0x12 0x67. O canal longo às vezes trava respondendo zeros enquanto o curto funciona;
-  // selecionar o perfil de novo (0x11 0x58) destrava.
+  // selecionar o perfil de novo (0x11 0x58) destrava. Só com o perfil conhecido, para não trocar o perfil do mouse.
   async readBlock() {
     for (let i = 0; i < 4; i++) {
       const d = await this.ask(LONG, [0x67]);
       if (d && d.length >= 63 && d.subarray(0, 63).some((x) => x !== 0)) return d.slice(0, 63);
-      if (i > 0) await this.exclusive(() => this.send(SHORT, [0x58, this.block?.[0] ?? 0]));
+      if (i > 0 && this.block) await this.exclusive(() => this.send(SHORT, [0x58, this.block[0]]));
       await sleep(150 * (i + 1));
     }
     return null;
