@@ -464,7 +464,9 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function animateIn(el, cls = 'anim-in') {
   if (!el || reduceMotion) return;
   el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
-  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+  // Por tempo, não por animationend: o primeiro filho a terminar cortava a entrada dos outros no meio.
+  clearTimeout(el.animTimer);
+  el.animTimer = setTimeout(() => el.classList.remove(cls), 1200);
 }
 
 // Pílula da aba ativa desliza da aba anterior para a nova.
@@ -513,16 +515,24 @@ function render(force = false) {
     const dkey = `${state.current}|${state.tab}`; // dataset.key já vem sem escape
     const page = view.querySelector('.dpage');
     const pane = page?.querySelector('.pane');
-    if (page && page.dataset.key === dkey && !force) {
-      // Atualiza só as partes vivas; a aba só é refeita se mudou e ninguém está mexendo nela.
-      const tmp = document.createElement('div');
-      tmp.innerHTML = r.shell('');
+    const tmp = document.createElement('div');
+    tmp.innerHTML = r.shell('');
+    // Moldura (abas e barra lateral, fora as partes vivas) igual: dá para trocar só o conteúdo da aba.
+    const chrome = (root) => [...(root?.querySelectorAll('.tabs .tab, .side > :not([data-part])') || [])].map((e) => e.outerHTML.replace(/ active/g, '')).join('');
+    if (page && page.dataset.key === dkey && (!force || chrome(page) === chrome(tmp))) {
+      // Atualiza só as partes vivas. A aba é refeita se mudou e ninguém está mexendo nela, ou quando
+      // pedida (force) depois de uma ação: aí o foco volta para o mesmo controle.
       for (const part of ['side', 'status']) {
         const a = page.querySelector(`[data-part="${part}"]`), b = tmp.querySelector(`[data-part="${part}"]`);
         if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML;
       }
       page.querySelector('.side-head .dot')?.classList.toggle('off', tmp.querySelector('.side-head .dot')?.classList.contains('off'));
-      if (r.pane !== lastPane && !interacting(pane)) { const sc = pane.scrollTop; pane.innerHTML = r.pane; pane.scrollTop = sc; lastPane = r.pane; bindPane(pane); }
+      if (r.pane !== lastPane && (force || !interacting(pane))) {
+        const a = pane.contains(document.activeElement) ? document.activeElement : null;
+        const key = a?.dataset.act ? `[data-act="${CSS.escape(a.dataset.act)}"]${['v', 'i'].map((k) => (a.dataset[k] != null ? `[data-${k}="${CSS.escape(a.dataset[k])}"]` : '')).join('')}` : null;
+        const sc = pane.scrollTop; pane.innerHTML = r.pane; pane.scrollTop = sc; lastPane = r.pane; bindPane(pane);
+        if (key) pane.querySelector(key)?.focus({ preventScroll: true });
+      }
       return;
     }
     const oldInk = view.querySelector('.tab-ink');

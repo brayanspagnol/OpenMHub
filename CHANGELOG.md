@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-07
+
+### Added
+
+- Headset overview as a sound desk: the headset picture sits inside the battery ring, with the connection, firmware and the sound mode stored on the headset right below it. Headphones, Microphone and Monitoring channels each have a volume fader, a mute button, a live level meter and the effects in use. A "Volume per app" card lists the apps playing right now with a volume slider for each, and the equalizer card shows the curve, the pre-gain and quick presets. Volumes and mute are the system's own (PipeWire), so they match the desktop's volume controls.
+
+### Changed
+
+- Audio tab presets are tiles with a small curve of each preset, a custom tile appears when you change the bands by hand, and the categories are a vertical switch. "Up to" for the bass boost is now a slider.
+- Smoother screens: the Audio tab shows placeholders in its own shape while it loads and fades in, changing a setting updates only the panel instead of the whole window, and screen transitions are shorter and no longer cut off.
+
+### Fixed
+
+- Virtual 7.1 surround sounded muffled and hollow and quieter than stereo. A correction after the spatializer evens out the dummy-head ear resonance it adds, and the level now matches stereo.
+
 ## [0.6.0] - 2026-12-07
 
 ### Added
@@ -151,7 +166,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.0...v0.4.1

@@ -20,6 +20,11 @@ const HRTF = {
 };
 // Alto-falantes virtuais do 7.1: canal, ângulo (graus, anti-horário a partir da frente) e peso.
 const SPEAKERS = [['FL', 30, 1], ['FR', 330, 1], ['FC', 0, 1], ['LFE', 0, 0.7], ['RL', 150, 1], ['RR', 210, 1], ['SL', 90, 1], ['SR', 270, 1]];
+const SUR_EQ = [
+  ['bq_peaking', 40, 0.7, 15], ['bq_lowshelf', 150, 0.7, 3], ['bq_peaking', 600, 0.5, 5],
+  ['bq_peaking', 3000, 1.0, -14], ['bq_peaking', 2000, 2.0, -4], ['bq_peaking', 4200, 2.0, -3],
+  ['bq_peaking', 8000, 1.5, 5], ['bq_peaking', 11500, 1.2, -3.5],
+];
 const LOUDNESS = { quiet: -24, normal: -18, loud: -14 };
 const DEFAULT_CONFIG = {
   output: false, eq: Array(10).fill(0), preset: 'default', bass: 0, bassHz: 200, brill: 0, voice: 0,
@@ -134,13 +139,24 @@ function outputModule(n, sink, desc, c, hrtf) {
   let position = '[ FL FR ]';
   if (c.surround && hrtf) {
     // 7.1 virtual: cada canal vira um alto-falante em volta da cabeça (HRTF) e tudo soma em estéreo.
-    const gains = SPEAKERS.map(([, , g], i) => `"Gain ${i + 1}" = ${g}`).join(' ');
+    // +3,5 dB: com a compensação abaixo, o surround fica no mesmo volume de quando está desligado.
+    const gains = SPEAKERS.map(([, , g], i) => `"Gain ${i + 1}" = ${(g * 1.5).toFixed(2)}`).join(' ');
     nodes.push(`{ type = builtin label = mixer name = sur_l control = { ${gains} } }`, `{ type = builtin label = mixer name = sur_r control = { ${gains} } }`);
     SPEAKERS.forEach(([ch, az], i) => {
       nodes.push(`{ type = sofa label = spatializer name = sp_${ch} config = { filename = ${q(hrtf)} blocksize = 512 } control = { "Azimuth" = ${az}.0 "Elevation" = 0.0 "Radius" = 1.0 } }`);
       links.push(`{ output = "sp_${ch}:Out L" input = "sur_l:In ${i + 1}" }`, `{ output = "sp_${ch}:Out R" input = "sur_r:In ${i + 1}" }`);
     });
-    links.push('{ output = "sur_l:Out" input = "pre_l:In" }', '{ output = "sur_r:Out" input = "pre_r:In" }');
+    // O HRTF do KEMAR traz a ressonância do ouvido do boneco (+12 dB em 3 kHz) e perde o grave: sem
+    // compensar, o surround soa oco. Estes filtros devolvem a resposta média à do som sem surround.
+    for (const ch of ['l', 'r']) {
+      let prev = `sur_${ch}:Out`;
+      SUR_EQ.forEach(([label, f, qv, g], i) => {
+        nodes.push(`{ type = builtin name = sc${i}_${ch} label = ${label} control = { "Freq" = ${f} "Q" = ${qv} "Gain" = ${g} } }`);
+        links.push(`{ output = "${prev}" input = "sc${i}_${ch}:In" }`);
+        prev = `sc${i}_${ch}:Out`;
+      });
+      links.push(`{ output = "${prev}" input = "pre_${ch}:In" }`);
+    }
     inputs = SPEAKERS.map(([ch]) => `sp_${ch}:In`);
     position = '[ FL FR FC LFE RL RR SL SR ]';
   }
@@ -275,6 +291,12 @@ function defaultName(dump, kind) {
   return meta?.metadata?.find((m) => m.key === `default.configured.audio.${kind}`)?.value?.name ?? null;
 }
 
+// Volume como o wpctl mostra (raiz cúbica do ganho linear) e o mudo, das Props do nó.
+function volOf(o) {
+  const p = o.info?.params?.Props?.[0] || {};
+  const v = Math.max(0, ...(p.channelVolumes?.length ? p.channelVolumes : [p.volume ?? 1]));
+  return { vol: Math.round(Math.cbrt(v) * 100) / 100, mute: !!p.mute };
+}
 const nodeId = (dump, name) => dump.find((o) => o.type === 'PipeWire:Interface:Node' && o.info?.props?.['node.name'] === name)?.id ?? null;
 
 // Lê a resposta inteira, mas para assim que passar de `max` bytes: uma resposta enorme não enche a memória.
@@ -540,17 +562,26 @@ class AudioManager {
 
   // Medidor: o microfone cru e o tratado, 10 vezes por segundo, com o ruído de fundo estimado.
   async meter({ identity, vid, pid }, send) {
-    this.stopMeter();
     const dump = await this.dump();
     const dev = dump && findDevice(dump, vid, pid);
-    if (!dev?.source) return { ok: false };
+    if (!dev?.source && !dev?.sink) { this.stopMeter(); return { ok: false }; }
     const n = names(identity);
-    const targets = { raw: dev.source, clean: nodeId(dump, n.mic) != null ? n.mic : null };
+    // out: o que está tocando no fone (o monitor da saída em uso); raw/clean: o microfone antes e depois.
+    const targets = {
+      raw: dev.source,
+      clean: nodeId(dump, n.mic) != null ? n.mic : null,
+      out: nodeId(dump, n.out) != null ? n.out : dev.sink,
+    };
+    const key = JSON.stringify(targets);
+    // A tela pede o medidor a cada redesenho: com os mesmos alvos, só troca para onde mandar.
+    if (this.meterRun?.key === key) { this.meterRun.send = send; return { ok: true }; }
+    this.stopMeter();
     const lv = {};
     const procs = [];
     for (const [k, target] of Object.entries(targets)) {
       if (!target) continue;
-      const p = spawn('pw-record', ['--target', target, '--rate', '16000', '--channels', '1', '--format', 's16', '--raw', '-P', `{ ${STREAM} node.name = openmhub-meter-${k} }`, '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      const sink = k === 'out' ? 'stream.capture.sink = true' : '';
+      const p = spawn('pw-record', ['--target', target, '--rate', '16000', '--channels', '1', '--format', 's16', '--raw', '-P', `{ ${STREAM} ${sink} node.name = openmhub-meter-${k} }`, '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
       p.on('error', () => {});
       let pend = Buffer.alloc(0);
       p.stdout.on('data', (d) => {
@@ -566,10 +597,41 @@ class AudioManager {
       procs.push(p);
     }
     // Sem tratamento ligado, o que os outros ouvem é o próprio microfone.
-    const timer = setInterval(() => send({ raw: lv.raw, clean: lv.clean ?? lv.raw }), 100);
+    const run = { key, send, procs };
+    run.timer = setInterval(() => run.send({ raw: lv.raw, clean: lv.clean ?? lv.raw, out: lv.out }), 100);
     // Rede de segurança: se a interface sumir sem desligar, o medidor para sozinho em 10 min.
-    const limit = setTimeout(() => this.stopMeter(), 600000);
-    this.meterRun = { procs, timer, limit };
+    run.limit = setTimeout(() => this.stopMeter(), 600000);
+    this.meterRun = run;
+    return { ok: true };
+  }
+
+  // Mesa de som da visão geral: volume e mudo da saída em uso, do microfone e de cada app tocando.
+  async mixer({ identity, vid, pid }) {
+    const dump = await this.dump();
+    const dev = dump && findDevice(dump, vid, pid);
+    if (!dev) return { ok: false };
+    const nodes = dump.filter((o) => o.type === 'PipeWire:Interface:Node');
+    const byName = (name) => name && nodes.find((o) => o.info?.props?.['node.name'] === name);
+    const out = byName(names(identity).out) || byName(dev.sink);
+    const mic = byName(dev.source);
+    const apps = nodes.filter((o) => o.info?.props?.['media.class'] === 'Stream/Output/Audio' && o.info.state === 'running'
+      && !String(o.info.props['node.name'] || '').startsWith('openmhub'));
+    return {
+      ok: true,
+      out: out && { id: out.id, ...volOf(out) },
+      mic: mic && { id: mic.id, ...volOf(mic) },
+      apps: apps.map((o) => ({ id: o.id, name: String(o.info.props['application.name'] || o.info.props['node.name'] || '?').slice(0, 60), what: String(o.info.props['media.name'] || '').slice(0, 80), ...volOf(o) })),
+    };
+  }
+
+  // target: 'out', 'mic' ou 'app:<id>', sempre um nó que mixer() mostra agora; nada de id solto vindo da tela.
+  async setVolume(h, target, { vol, mute } = {}) {
+    const m = await this.mixer(h);
+    const app = /^app:(\d+)$/.exec(String(target));
+    const node = target === 'out' ? m.out : target === 'mic' ? m.mic : app ? m.apps?.find((a) => a.id === +app[1]) : null;
+    if (!node) return { ok: false };
+    if (vol != null) await run('wpctl', ['set-volume', String(node.id), num(vol, 0, 1, 1).toFixed(2)]);
+    if (mute != null) await run('wpctl', ['set-mute', String(node.id), mute ? '1' : '0']);
     return { ok: true };
   }
 
