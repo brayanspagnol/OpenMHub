@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('mhub', {
     test: (h) => ipcRenderer.invoke('audio:test', h),
     record: (h) => ipcRenderer.invoke('audio:record', h),
     meter: (h, on) => ipcRenderer.invoke('audio:meter', on ? h : null, !!on),
+    mixer: (h) => ipcRenderer.invoke('audio:mixer', h),
+    volume: (h, target, patch) => ipcRenderer.invoke('audio:volume', h, target, patch),
     onLevel: (cb) => ipcRenderer.on('audio:level', (_e, lv) => cb(lv)),
   },
   // Notificação na área de trabalho. opts: { tag, silent, urgency }. Mesmo tag substitui a anterior;

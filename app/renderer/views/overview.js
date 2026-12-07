@@ -5,6 +5,7 @@ import { RATES } from '../drivers/g3v2.js';
 import { LIGHT_EFFECTS } from '../data/keyboard-ut98.js';
 import { t } from '../i18n.js';
 import { eqName, autoOffMin } from './headset.js';
+import { mixerCards, hwModeSeg } from './headset-audio.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const MODE = { wired: ['wired', t('mode.wired')], '2.4g': ['wifi', t('mode.24g')], bt: ['bluetooth', 'Bluetooth'] };
@@ -69,8 +70,28 @@ function battery(st) {
     <div class="ov-bat-text"><span class="ov-label">${t('ov.battery')}</span><strong>${text}</strong></div>`);
 }
 
-function specs(rows) {
-  return shell('ov-specs', `<span class="ov-label">${t('ov.specs')}</span>
+// Palco do headset com áudio: a foto dentro do anel da bateria e o modo gravado no fone.
+function stage(ctx) {
+  const { st, drv } = ctx;
+  const src = ctx.image?.('card');
+  const pct = st.battery;
+  const [cls, text] = batteryState(st);
+  const off = pct == null ? CIRC : CIRC * (1 - Math.max(0, Math.min(100, pct)) / 100);
+  const [mi, ml] = MODE[st.mode] || ['offline', t('common.unknown')];
+  const fw = [st.firmware && `Firmware ${st.firmware}`, drv.caps.receiver && st.receiverFirmware && `${t('ov.receiver')} ${st.receiverFirmware}`].filter(Boolean).join(' · ');
+  return shell(`ov-stage ${cls}`, `
+    <div class="ov-stage-top"><span class="ov-chip">${icon(mi)}${ml}</span>${stateChip(st)}<span class="ov-stage-fw">${esc(fw)}</span></div>
+    <div class="ov-stage-ring">
+      <svg viewBox="0 0 128 128" role="img" aria-label="${esc(`${t('ov.battery')} ${pct != null ? pct + '%' : '--'}`)}"><circle class="ov-ring-bg" cx="64" cy="64" r="${R}"/>
+        <circle class="ov-ring-fg" cx="64" cy="64" r="${R}" style="--c:${CIRC.toFixed(1)};--o:${off.toFixed(1)}"/></svg>
+      ${src ? `<img src="${esc(src)}" alt="" draggable="false">` : ''}
+    </div>
+    <div class="ov-stage-bat">${st.charging ? `<span class="ov-bolt">${batteryIcon(pct, true)}</span>` : ''}<b ${pct != null ? `data-count="${pct}"` : ''}>${pct != null ? pct + '%' : '--'}</b><span>${text}</span></div>
+    ${hwModeSeg(drv, st.settings)}`);
+}
+
+function specs(rows, cls = '') {
+  return shell(`ov-specs ${cls}`, `<span class="ov-label">${t('ov.specs')}</span>
     <dl>${rows.filter(([, v]) => v != null && v !== '').map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`);
 }
 
@@ -122,17 +143,19 @@ function headsetBody(ctx, item) {
   const offVal = s.autoOff == null ? '--' : off === 0 ? '∞' : off ?? '--';
   const tab = c.onboardEq ? 'eq' : c.audio ? 'audio' : 'perf';
   return `
-    ${c.eqPreset || c.onboardEq ? tile({ tab, ic: 'perf', label: t(c.onboardEq ? 'hs.eqActive' : 'hs.eq'), value: `<span class="ov-word">${esc(eqName(drv, s, s.eq))}</span>`, foot: t('hs.eqFoot') }) : ''}
+    ${mixerCards(ctx)}
+    ${c.onboardEq || (c.eqPreset && !c.audio) ? tile({ tab, ic: 'perf', label: t(c.onboardEq ? 'hs.eqActive' : 'hs.eq'), value: `<span class="ov-word">${esc(eqName(drv, s, s.eq))}</span>`, foot: t('hs.eqFoot') }) : ''}
     ${c.autoOff ? tile({ tab: 'perf', ic: 'moon', label: t('hs.autoOff'), value: offVal, unit: off ? 'min' : '', foot: t('hs.autoOffFoot') }) : ''}
     ${c.prompt ? tile({ tab: 'perf', ic: 'info', label: t('hs.prompt'), value: s.prompt ?? '--', unit: '/16', foot: '' }) : ''}
     ${c.note || !drv.spec.tested ? `<p class="hs-note">${t(c.note || 'hs.untested')}</p>` : ''}
-    ${specs([[t('ov.model'), st.name || drv.name], ['Firmware', st.firmware], ...(c.receiver ? [[t('ov.receiver'), st.receiverFirmware]] : []), ['USB', `${drv.productName} · ${item.key}`]])}`;
+    ${c.audio ? '' : specs([[t('ov.model'), st.name || drv.name], ['Firmware', st.firmware], ...(c.receiver ? [[t('ov.receiver'), st.receiverFirmware]] : []), ['USB', `${drv.productName} · ${item.key}`]], 'ov-specs-wide')}`;
 }
 
 export function overviewPane(ctx, item) {
   const kind = ctx.drv.kind;
   const body = kind === 'keyboard' ? keyboardBody(ctx, item) : kind === 'headset' ? headsetBody(ctx, item) : mouseBody(ctx, item);
-  return `<div class="ov">${hero(ctx, item)}${battery(ctx.st)}${body}</div>`;
+  const top = kind === 'headset' && ctx.drv.caps.audio && ctx.st.settings ? stage(ctx) : hero(ctx, item) + battery(ctx.st);
+  return `<div class="ov">${top}${body}</div>`;
 }
 
 export function bindOverview(root, goTab) {
