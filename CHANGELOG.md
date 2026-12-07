@@ -15,6 +15,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The mouse screens now ask each mouse's driver what it supports, so a mouse only shows the options it has. Nothing changes on the G3 V2.
 
+## [0.7.0] - 2026-12-07
+
+### Added
+
+- Headset overview as a sound desk: the headset picture sits inside the battery ring, with the connection, firmware and the sound mode stored on the headset right below it. Headphones, Microphone and Monitoring channels each have a volume fader, a mute button, a live level meter and the effects in use. A "Volume per app" card lists the apps playing right now with a volume slider for each, and the equalizer card shows the curve, the pre-gain and quick presets. Volumes and mute are the system's own (PipeWire), so they match the desktop's volume controls.
+
+### Changed
+
+- Audio tab presets are tiles with a small curve of each preset, a custom tile appears when you change the bands by hand, and the categories are a vertical switch. "Up to" for the bass boost is now a slider.
+- Smoother screens: the Audio tab shows placeholders in its own shape while it loads and fades in, changing a setting updates only the panel instead of the whole window, and screen transitions are shorter and no longer cut off.
+
+### Fixed
+
+- Virtual 7.1 surround sounded muffled and hollow and quieter than stereo. A correction after the spatializer evens out the dummy-head ear resonance it adds, and the level now matches stereo.
+
+## [0.6.0] - 2026-12-07
+
+### Added
+
+- Headset microphone noise reduction now works without extra packages: when rnnoise (`noise-suppression-for-voice`) is not installed, OpenMHub uses the WebRTC filter that ships with PipeWire, which also handles microphone levelling. When both are available you can pick the engine.
+- Headset Audio tab: "Hold to compare" switches the sound to the headset without effects while you hold the button, "Test speakers" plays a short, quiet tone on each virtual 7.1 speaker, a live meter shows the microphone before and after cleaning with the background noise level, and "Record 5 s and play back" lets you hear your own microphone.
+
+### Changed
+
+- The headset Audio tab was redesigned: a status bar shows what is active, Sound and Microphone are separate views, the equalizer shows the resulting frequency curve and the automatic pre-gain while you drag the bands, presets are grouped into games and music, and the 7.1 surround card shows the virtual speakers around your head. Changing any sound effect turns the effects on.
+- The sound mode stored on the headset moved to the Audio tab, so headsets without other on-board settings no longer have a Settings tab.
+- The V9 PRO is now tested on real hardware: battery, firmware versions, sound mode and the Audio tab work.
+
+### Fixed
+
+- A battery between 20% and 49% was described as "about half full".
+- Volume levelling reacts faster when loud sound follows a quiet passage (1 s window instead of 3 s).
+- Microphone levelling, alone or with clarity, no longer clips when you start talking after a pause.
+
 ## [0.5.0] - 2026-12-01
 
 ### Added
@@ -141,7 +175,9 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.6.0...v0.7.0
+[0.6.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.3.2...v0.4.0

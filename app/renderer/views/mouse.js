@@ -171,7 +171,7 @@ export function bigSlider(act, min, max, value, unit, hint) {
     <div class="pf-ends"><span>${min}</span><span>${hint || ''}</span><span>${max}</span></div>
   </div>`;
 }
-function toggleTile(act, on, ic, title, desc, exp = false) {
+export function toggleTile(act, on, ic, title, desc, exp = false) {
   return `<button class="ov-shell pf-toggle ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${on}"><div class="ov-core">
     <div class="pf-toggle-top"><span class="ov-ico">${icon(ic)}</span><span class="switch ${on ? 'on' : ''}"></span></div>
     <b>${title}${exp ? EXP : ''}</b><p>${desc}</p>
