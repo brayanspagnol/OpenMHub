@@ -1,6 +1,6 @@
 pkgbase = openmhub
 	pkgdesc = Unofficial configurator for MCHOSE mice, keyboards and headsets (battery, DPI, lighting, macros, headset EQ)
-	pkgver = 0.7.0
+	pkgver = 0.8.0
 	pkgrel = 1
 	url = https://github.com/brayanspagnol/OpenMHub
 	install = openmhub.install
@@ -9,7 +9,7 @@ pkgbase = openmhub
 	depends = electron42
 	provides = mhub-linux
 	conflicts = mhub-linux
-	source = openmhub-0.7.0.tar.gz::https://github.com/brayanspagnol/OpenMHub/archive/refs/tags/v0.7.0.tar.gz
-	sha256sums = 99dcb39caf0d29a5d4db64f7ff15f11d55129616f2bee011525982f50e8f7716
+	source = openmhub-0.8.0.tar.gz::https://github.com/brayanspagnol/OpenMHub/archive/refs/tags/v0.8.0.tar.gz
+	sha256sums = 0294d2ab45d9e88d84893511babe5013ea9ad54f57b2b5cf30d3f9dd52bd1a9f
 
 pkgname = openmhub
