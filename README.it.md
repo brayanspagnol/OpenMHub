@@ -39,7 +39,8 @@ L'app è disponibile in inglese, portoghese brasiliano, spagnolo e francese.
 | Mouse G3 V2 (cavo e ricevitore 2.4G) | 3837:418c, 3837:4245 | Completo |
 | Tastiera UT98 / G98 V2 (dongle 2.4G e cavo) | 41e4:2004, 41e4:2203 | Completo |
 | Cuffie X9 | 3837:6045 | Batteria e modalità audio confermate da un utente; luci da testare |
-| Cuffie G9 PRO, V9 PRO, S9 PRO, V9 (dongle condiviso) | 291d:385d | Da testare |
+| Cuffie V9 PRO | 291d:385d | Batteria, firmware, modalità audio e scheda Audio testati |
+| Cuffie G9 PRO, S9 PRO, V9 (stesso dongle delle V9 PRO) | 291d:385d | Da testare |
 | Cuffie V9 TURBO, V9 TURBO+ | 3837:600d, 3837:600a | Da testare |
 | Cuffie V9 PRO 2, R9 | 3837:6011, 3837:6013 | Da testare |
 | Base di ricarica delle V9 TURBO+ (luci) | 3837:6008 | Da testare |

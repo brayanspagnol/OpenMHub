@@ -120,12 +120,12 @@ function headsetBody(ctx, item) {
   if (!s) return `<div class="ov-wait">${t(st.online === false ? 'hs.off' : 'hs.reading')}</div>`;
   const off = autoOffMin(drv, s.autoOff);
   const offVal = s.autoOff == null ? '--' : off === 0 ? '∞' : off ?? '--';
-  const tab = c.onboardEq ? 'eq' : 'perf';
+  const tab = c.onboardEq ? 'eq' : c.audio ? 'audio' : 'perf';
   return `
     ${c.eqPreset || c.onboardEq ? tile({ tab, ic: 'perf', label: t(c.onboardEq ? 'hs.eqActive' : 'hs.eq'), value: `<span class="ov-word">${esc(eqName(drv, s, s.eq))}</span>`, foot: t('hs.eqFoot') }) : ''}
     ${c.autoOff ? tile({ tab: 'perf', ic: 'moon', label: t('hs.autoOff'), value: offVal, unit: off ? 'min' : '', foot: t('hs.autoOffFoot') }) : ''}
     ${c.prompt ? tile({ tab: 'perf', ic: 'info', label: t('hs.prompt'), value: s.prompt ?? '--', unit: '/16', foot: '' }) : ''}
-    ${c.note ? `<p class="hs-note">${t(c.note)}</p>` : ''}
+    ${c.note || !drv.spec.tested ? `<p class="hs-note">${t(c.note || 'hs.untested')}</p>` : ''}
     ${specs([[t('ov.model'), st.name || drv.name], ['Firmware', st.firmware], ...(c.receiver ? [[t('ov.receiver'), st.receiverFirmware]] : []), ['USB', `${drv.productName} · ${item.key}`]])}`;
 }
 

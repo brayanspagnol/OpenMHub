@@ -39,7 +39,8 @@ L'application est disponible en anglais, en portugais du Brésil, en espagnol et
 | Souris G3 V2 (câble et récepteur 2.4G) | 3837:418c, 3837:4245 | Complet |
 | Clavier UT98 / G98 V2 (dongle 2.4G et câble) | 41e4:2004, 41e4:2203 | Complet |
 | Casque X9 | 3837:6045 | Batterie et mode audio confirmés par un utilisateur ; éclairage non testé |
-| Casques G9 PRO, V9 PRO, S9 PRO, V9 (dongle partagé) | 291d:385d | Non testé |
+| Casque V9 PRO | 291d:385d | Batterie, firmware, mode sonore et onglet Audio testés |
+| Casques G9 PRO, S9 PRO, V9 (même dongle que le V9 PRO) | 291d:385d | Non testé |
 | Casques V9 TURBO, V9 TURBO+ | 3837:600d, 3837:600a | Non testé |
 | Casques V9 PRO 2, R9 | 3837:6011, 3837:6013 | Non testé |
 | Base de charge du V9 TURBO+ (éclairage) | 3837:6008 | Non testé |

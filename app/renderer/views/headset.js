@@ -17,14 +17,17 @@ const EQ_STARTS = {
   aaa: [3.5, 4, 2.5, 1.5, 1, 1.5, 2, 2.5, 3.5, 2],
 };
 
+// O modo de som gravado no headset fica na aba Áudio; sem ela (base do V9 TURBO+), nos Ajustes.
+const hwPresetHere = (c) => c.eqPreset && !c.audio;
+
 export function headsetTabs(drv) {
   const c = drv.caps;
   return [
     ['overview', 'info', t('tab.overview')],
-    ...(c.eqPreset || c.onboardEq || c.autoOff || c.prompt || c.audio ? [['perf', 'perf', t('hs.tab')]] : []),
-    ...(c.onboardEq ? [['eq', 'dpi', t('hs.eqTab')]] : []),
-    ...(c.lighting ? [['light', 'light', t('tab.light')]] : []),
     ...(c.audio ? [['audio', 'sound', t('hs.audioTab')]] : []),
+    ...(c.onboardEq ? [['eq', 'dpi', t('hs.eqTab')]] : []),
+    ...(hwPresetHere(c) || c.onboardEq || c.autoOff || c.prompt ? [['perf', 'perf', t('hs.tab')]] : []),
+    ...(c.lighting ? [['light', 'light', t('tab.light')]] : []),
     ['others', 'others', t('tab.others')],
   ];
 }
@@ -59,12 +62,11 @@ function settingsPane({ st, drv }) {
     ? MC_AUTO_OFF.map((m) => [m, m ? `${m} min` : t('hs.never'), ''])
     : TURBO_AUTO_OFF.map(([v, m]) => [v, `${m} min`, '']);
   return `<div class="pf">
-    <p class="hs-note">${t(c.note || 'hs.untested')}</p>
-    ${c.eqPreset || c.onboardEq ? pfCard('hs-eq', t(c.onboardEq ? 'hs.eqActive' : 'hs.eq'), t(c.onboardEq ? 'hs.eqActiveDesc' : 'hs.eqDesc'),
+    ${c.note || !drv.spec.tested ? `<p class="hs-note">${t(c.note || 'hs.untested')}</p>` : ''}
+    ${hwPresetHere(c) || c.onboardEq ? pfCard('hs-eq', t(c.onboardEq ? 'hs.eqActive' : 'hs.eq'), t(c.onboardEq ? 'hs.eqActiveDesc' : 'hs.eqDesc'),
       seg('hs-eq', modes.map((m) => [m, esc(eqName(drv, s, m)), '']), s.eq)) : ''}
     ${c.autoOff ? pfCard('hs-off', t('hs.autoOff'), t('hs.autoOffDesc'), seg('hs-off', offOpts, s.autoOff)) : ''}
     ${c.prompt ? pfCard('hs-prompt', t('hs.prompt'), t('hs.promptDesc'), bigSlider('hs-prompt', ...PROMPT_RANGE, s.prompt ?? 8, '', '')) : ''}
-    ${c.audio ? pfCard('hs-dsp', t('hs.dsp'), t('hs.dspDesc'), '') : ''}
   </div>`;
 }
 

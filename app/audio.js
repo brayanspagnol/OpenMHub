@@ -24,7 +24,7 @@ const LOUDNESS = { quiet: -24, normal: -18, loud: -14 };
 const DEFAULT_CONFIG = {
   output: false, eq: Array(10).fill(0), preset: 'default', bass: 0, bassHz: 200, brill: 0, voice: 0,
   surround: false, level: false, levelTarget: 'normal',
-  sidetone: 0, denoise: false, micClarity: 0, micLevel: false,
+  sidetone: 0, denoise: false, engine: 'rnnoise', micClarity: 0, micLevel: false,
 };
 
 const run = (cmd, args) => new Promise((resolve) => {
@@ -48,6 +48,8 @@ function clean(c = {}) {
     levelTarget: Object.hasOwn(LOUDNESS, c.levelTarget) ? c.levelTarget : 'normal',
     sidetone: int(c.sidetone, 0, 100, 0),
     denoise: !!c.denoise,
+    // rnnoise só vale instalado; sem ele a redução de ruído cai no WebRTC.
+    engine: c.engine === 'webrtc' ? 'webrtc' : 'rnnoise',
     micClarity: int(c.micClarity, 0, 10, 0),
     micLevel: !!c.micLevel,
   };
@@ -56,7 +58,7 @@ function clean(c = {}) {
 const slug = (id) => String(id).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 const names = (id) => {
   const s = `openmhub-${slug(id)}`;
-  return { out: `${s}-eq`, outPlay: `${s}-eq-play`, st: `${s}-sidetone`, stPlay: `${s}-sidetone-play`, mic: `${s}-mic`, micCap: `${s}-mic-capture` };
+  return { out: `${s}-eq`, outPlay: `${s}-eq-play`, st: `${s}-sidetone`, stPlay: `${s}-sidetone-play`, mic: `${s}-mic`, micCap: `${s}-mic-capture`, micClean: `${s}-mic-clean`, micRef: `${s}-mic-ref`, micPost: `${s}-mic-post` };
 };
 const q = (s) => JSON.stringify(String(s)); // string SPA-JSON segura
 const STREAM = 'node.dont-reconnect = true node.dont-fallback = true node.dont-move = true';
@@ -80,18 +82,18 @@ function outputParams(c) {
   return p;
 }
 
-// Nivelador: mede a sonoridade (EBU R128, janela de 3 s) e corrige para o alvo, com o ganho preso
-// entre −18 e +6 dB para um silêncio seguido de som alto não estourar no ouvido.
+// Nivelador: mede a sonoridade (EBU R128, janela de 1 s) e corrige para o alvo, com o ganho preso
+// entre −18 e +6 dB. Janela curta: um som alto depois do silêncio leva o reforço por 1 s, não por 3.
 function levelGraph(prefix, target, chans) {
   return {
     nodes: [
-      `{ type = ebur128 label = ebur128 name = ${prefix}_meter }`,
+      `{ type = ebur128 label = ebur128 name = ${prefix}_meter config = { max-window = 1000 } }`,
       `{ type = ebur128 label = lufs2gain name = ${prefix}_gain control = { "Target LUFS" = ${target} } }`,
       `{ type = builtin label = clamp name = ${prefix}_clamp control = { "Min" = 0.125 "Max" = 2.0 } }`,
       ...chans.map((c) => `{ type = builtin label = linear name = ${prefix}_vol_${c} }`),
     ],
     links: [
-      `{ output = "${prefix}_meter:Shortterm LUFS" input = "${prefix}_gain:LUFS" }`,
+      `{ output = "${prefix}_meter:Window LUFS" input = "${prefix}_gain:LUFS" }`,
       `{ output = "${prefix}_gain:Gain" input = "${prefix}_clamp:Control" }`,
       ...chans.map((c) => `{ output = "${prefix}_clamp:Notify" input = "${prefix}_vol_${c}:Mult" }`),
     ],
@@ -171,11 +173,30 @@ function sidetoneModule(n, source, sink, desc, c) {
     } }`;
 }
 
-const micParams = (c) => ({ 'mic_presence:Gain': c.micClarity * 0.6 });
+// Com o nivelamento, a voz chega perto do máximo: o corte antes do realce tira a folga dele para não estourar.
+const micParams = (c) => ({ 'mic_presence:Gain': c.micClarity * 0.6, 'mic_pre:Mult': c.micLevel ? 10 ** (-(c.micClarity * 0.6) / 20) : 1 });
 
-// Microfone tratado numa fonte virtual: rnnoise (ruído), clareza (corta o grave abafado e realça a
-// presença da voz) e nivelamento. É o que o M HUB chama de AINR, Voice Clarity e nivelamento do THX.
-function micModule(n, source, desc, c, rnnoise) {
+// WebRTC que vem com o PipeWire (o mesmo dos navegadores): redução de ruído quando não há rnnoise, e o
+// nivelamento do microfone, cujo controle de ganho não estoura a fala que vem depois de uma pausa.
+// monitor.mode: a referência do cancelamento de eco é o som do próprio headset, sem criar outra saída.
+function webrtcModule(n, source, sink, out, c, ns) {
+  return `{ name = libpipewire-module-echo-cancel
+    args = {
+      library.name = aec/libspa-aec-webrtc
+      monitor.mode = true
+      audio.rate = 48000
+      audio.channels = 1
+      audio.position = [ MONO ]
+      aec.args = { webrtc.noise_suppression = ${ns} webrtc.high_pass_filter = true webrtc.gain_control = ${c.micLevel} }
+      capture.props = { node.name = ${q(n.micCap)} target.object = ${q(source)} node.passive = true ${STREAM} }
+      source.props = { node.name = ${q(out.name)} node.description = ${q(out.desc)} media.class = Audio/Source }
+      sink.props = { node.name = ${q(n.micRef)} ${sink ? `target.object = ${q(sink)}` : ''} node.passive = true ${STREAM} }
+    } }`;
+}
+
+// Microfone tratado numa fonte virtual: rnnoise (ruído) e clareza (corta o grave abafado e realça a
+// presença da voz). É o que o M HUB chama de AINR e Voice Clarity. afterWebrtc: entra depois do WebRTC.
+function micModule(n, source, desc, c, rnnoise, afterWebrtc = false) {
   const nodes = [];
   const links = [];
   let input = null;
@@ -189,14 +210,9 @@ function micModule(n, source, desc, c, rnnoise) {
     chain(`{ type = ladspa name = rnnoise plugin = ${q(rnnoise)} label = noise_suppressor_mono control = { "VAD Threshold (%)" = 50.0 } }`, 'rnnoise:Input', 'rnnoise:Output');
   }
   if (c.micClarity > 0) {
+    chain(`{ type = builtin name = mic_pre label = linear control = { "Mult" = ${micParams(c)['mic_pre:Mult']} "Add" = 0.0 } }`, 'mic_pre:In', 'mic_pre:Out');
     chain('{ type = builtin name = mic_hp label = bq_highpass control = { "Freq" = 90.0 "Q" = 0.7 } }', 'mic_hp:In', 'mic_hp:Out');
     chain(`{ type = builtin name = mic_presence label = bq_peaking control = { "Freq" = 3000.0 "Q" = 1.0 "Gain" = ${micParams(c)['mic_presence:Gain']} } }`, 'mic_presence:In', 'mic_presence:Out');
-  }
-  if (c.micLevel) {
-    const lv = levelGraph('miclvl', -20, ['m']);
-    nodes.push(...lv.nodes.slice(1));
-    links.push(...lv.links, '{ output = "miclvl_meter:Out FL" input = "miclvl_vol_m:In" }');
-    chain(lv.nodes[0], 'miclvl_meter:In FL', 'miclvl_vol_m:Out');
   }
   return `{ name = libpipewire-module-filter-chain
     args = {
@@ -206,19 +222,27 @@ function micModule(n, source, desc, c, rnnoise) {
       audio.rate = 48000
       audio.channels = 1
       audio.position = [ MONO ]
-      capture.props = { node.name = ${q(n.micCap)} target.object = ${q(source)} node.passive = true ${STREAM} }
+      capture.props = { node.name = ${q(afterWebrtc ? n.micPost : n.micCap)} target.object = ${q(source)} node.passive = true ${STREAM} }
       playback.props = { node.name = ${q(n.mic)} media.class = Audio/Source }
     } }`;
 }
 
-const wantsMic = (c, rnnoise) => (c.denoise && !!rnnoise) || c.micClarity > 0 || c.micLevel;
+const wantsMic = (c) => c.denoise || c.micClarity > 0 || c.micLevel;
 
-function buildConf(id, name, dev, c, { rnnoise = null, hrtf = null } = {}) {
+function buildConf(id, name, dev, c, { rnnoise: installed = null, hrtf = null } = {}) {
   const n = names(id);
+  const rnnoise = c.engine === 'rnnoise' ? installed : null;
   const mods = [];
   if (c.output && dev.sink) mods.push(outputModule(n, dev.sink, `${name} (OpenMHub)`, c, hrtf));
   if (c.sidetone > 0 && dev.sink && dev.source) mods.push(sidetoneModule(n, dev.source, dev.sink, `${name} retorno do microfone`, c));
-  if (wantsMic(c, rnnoise) && dev.source) mods.push(micModule(n, dev.source, `${name} microfone (OpenMHub)`, c, rnnoise));
+  if (wantsMic(c) && dev.source) {
+    const desc = `${name} microfone (OpenMHub)`;
+    const ns = c.denoise && !rnnoise;
+    const webrtc = ns || c.micLevel;
+    const filters = (c.denoise && rnnoise) || c.micClarity > 0;
+    if (webrtc) mods.push(webrtcModule(n, dev.source, dev.sink, filters ? { name: n.micClean, desc: `${name} microfone sem ruído` } : { name: n.mic, desc }, c, ns));
+    if (filters) mods.push(micModule(n, webrtc ? n.micClean : dev.source, desc, c, rnnoise, webrtc));
+  }
   if (!mods.length) return null;
   return `# Gerado pelo OpenMHub para ${name}. Não edite: o app reescreve este arquivo.
 context.properties = { log.level = 0 }
@@ -264,6 +288,44 @@ async function readCapped(res, max) {
     parts.push(Buffer.from(chunk));
   }
   return Buffer.concat(parts);
+}
+
+// WAV PCM 16 bits. frames: array de quadros, cada um com uma amostra (-1..1) por canal.
+function wav(chans, rate, frames) {
+  const data = Buffer.alloc(frames.length * chans * 2);
+  frames.forEach((f, i) => f.forEach((v, ch) => data.writeInt16LE(Math.round(Math.max(-1, Math.min(1, v)) * 32767), (i * chans + ch) * 2)));
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVEfmt ', 8);
+  h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(chans, 22); h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * chans * 2, 28); h.writeUInt16LE(chans * 2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  return Buffer.concat([h, data]);
+}
+
+// Aviso curto e baixo (−24 dBFS) em cada canal, um depois do outro, na ordem do relógio.
+const TEST_STEP = 700;
+function speakerTest(map, order) {
+  const rate = 48000;
+  const len = (rate * TEST_STEP) / 1000;
+  const tone = Math.round(rate * 0.35);
+  const frames = [];
+  for (const ch of order) {
+    const k = map.indexOf(ch);
+    for (let i = 0; i < len; i++) {
+      const fade = Math.min(1, i / 960, (tone - i) / 960);
+      const v = i < tone ? 0.063 * fade * Math.sin((2 * Math.PI * 660 * i) / rate) : 0;
+      frames.push(map.map((_, j) => (j === k ? v : 0)));
+    }
+  }
+  return wav(map.length, rate, frames);
+}
+
+// Nível de um pedaço de áudio s16 mono, em dBFS.
+function rmsDb(buf) {
+  let sum = 0;
+  const n = buf.length >> 1;
+  for (let i = 0; i < n; i++) { const v = buf.readInt16LE(i * 2) / 32768; sum += v * v; }
+  return n ? Math.max(-90, 10 * Math.log10(sum / n + 1e-12)) : -90;
 }
 
 class AudioManager {
@@ -325,8 +387,8 @@ class AudioManager {
     const dev = dump && findDevice(dump, vid, pid);
     if (!dev) { await this.stop(identity); return { ok: false, reason: dump ? 'no-device' : 'no-pipewire' }; }
     const hrtf = c.output && c.surround && this.hrtfReady() ? this.hrtfPath : null;
-    const mic = wantsMic(c, this.rnnoise);
-    const shape = JSON.stringify([c.output, !!hrtf, c.level, c.sidetone > 0, mic, c.denoise && !!this.rnnoise, c.micClarity > 0, c.micLevel, dev]);
+    const mic = wantsMic(c);
+    const shape = JSON.stringify([c.output, !!hrtf, c.level, c.sidetone > 0, mic, c.denoise, c.engine, c.micClarity > 0, c.micLevel, dev]);
     const n = names(identity);
     const expect = [c.output && n.out, c.sidetone > 0 && n.st, mic && n.mic].filter(Boolean);
     const cur = this.procs.get(identity);
@@ -415,7 +477,113 @@ class AudioManager {
     }
   }
 
+  // Comparar: enquanto segura, a saída padrão volta para o headset sem efeitos; ao soltar, volta para a nossa.
+  async bypass({ identity, vid, pid }, on) {
+    if (!this.procs.get(identity)?.made.sink) return { ok: false };
+    const dump = await this.dump();
+    const dev = dump && findDevice(dump, vid, pid);
+    const id = dev && nodeId(dump, on ? dev.sink : names(identity).out);
+    if (id == null) return { ok: false };
+    await run('wpctl', ['set-default', String(id)]);
+    return { ok: true };
+  }
+
+  // Toca um arquivo num nó. Se o nó sumir no meio, o pw-play ficaria esperando: max encerra.
+  async play(file, target, max, extra = []) {
+    await new Promise((resolve) => {
+      const p = spawn('pw-play', ['--target', target, '-P', `{ ${STREAM} }`, ...extra, file], { stdio: 'ignore' });
+      const timer = setTimeout(() => p.kill(), max);
+      p.on('error', resolve);
+      p.on('exit', () => { clearTimeout(timer); resolve(); });
+    });
+  }
+
+  // Testar alto-falantes: toca pela saída com efeitos, para ouvir o 7.1 de verdade.
+  async testSpeakers({ identity }) {
+    const cur = this.procs.get(identity);
+    if (!cur?.made.sink || cur.proc.exitCode !== null) return { ok: false };
+    const sur = JSON.parse(cur.shape)[1];
+    const map = sur ? SPEAKERS.map(([ch]) => ch) : ['FL', 'FR'];
+    const order = sur ? ['FL', 'FC', 'FR', 'SR', 'RR', 'RL', 'SL'] : ['FL', 'FR'];
+    const file = path.join(this.dir, 'test.wav');
+    fs.writeFileSync(file, speakerTest(map, order));
+    this.play(file, names(identity).out, order.length * TEST_STEP + 3000, ['--channel-map', map.join(',')]).finally(() => fs.rmSync(file, { force: true }));
+    return { ok: true, channels: order, step: TEST_STEP };
+  }
+
+  // Grava 5 s do microfone (o tratado, se houver) e toca de volta no headset.
+  async recordBack({ identity, vid, pid }) {
+    if (this.recording) return { ok: false };
+    const dump = await this.dump();
+    const dev = dump && findDevice(dump, vid, pid);
+    if (!dev?.source) return { ok: false };
+    const n = names(identity);
+    const src = nodeId(dump, n.mic) != null ? n.mic : dev.source;
+    const out = nodeId(dump, n.out) != null ? n.out : dev.sink;
+    const file = path.join(this.dir, 'record.wav');
+    this.recording = true;
+    try {
+      fs.mkdirSync(this.dir, { recursive: true });
+      const rec = spawn('pw-record', ['--target', src, '--rate', '48000', '--channels', '1', '-P', `{ ${STREAM} }`, file], { stdio: 'ignore' });
+      const done = new Promise((resolve) => { rec.on('error', resolve); rec.on('exit', resolve); });
+      const timer = setTimeout(() => rec.kill('SIGINT'), 5000);
+      await done;
+      clearTimeout(timer);
+      if (!fs.existsSync(file)) return { ok: false };
+      await this.play(file, out, 8000);
+      return { ok: true };
+    } finally {
+      this.recording = false;
+      fs.rmSync(file, { force: true });
+    }
+  }
+
+  // Medidor: o microfone cru e o tratado, 10 vezes por segundo, com o ruído de fundo estimado.
+  async meter({ identity, vid, pid }, send) {
+    this.stopMeter();
+    const dump = await this.dump();
+    const dev = dump && findDevice(dump, vid, pid);
+    if (!dev?.source) return { ok: false };
+    const n = names(identity);
+    const targets = { raw: dev.source, clean: nodeId(dump, n.mic) != null ? n.mic : null };
+    const lv = {};
+    const procs = [];
+    for (const [k, target] of Object.entries(targets)) {
+      if (!target) continue;
+      const p = spawn('pw-record', ['--target', target, '--rate', '16000', '--channels', '1', '--format', 's16', '--raw', '-P', `{ ${STREAM} node.name = openmhub-meter-${k} }`, '-'], { stdio: ['ignore', 'pipe', 'ignore'] });
+      p.on('error', () => {});
+      let pend = Buffer.alloc(0);
+      p.stdout.on('data', (d) => {
+        pend = Buffer.concat([pend, d]);
+        while (pend.length >= 3200) { // 100 ms a 16 kHz
+          const db = rmsDb(pend.subarray(0, 3200));
+          pend = pend.subarray(3200);
+          const prev = lv[k]?.floor ?? db;
+          // O ruído de fundo desce rápido e sobe devagar: a voz não puxa ele para cima.
+          lv[k] = { db, floor: db < prev ? prev + (db - prev) * 0.5 : prev + (db - prev) * 0.02 };
+        }
+      });
+      procs.push(p);
+    }
+    // Sem tratamento ligado, o que os outros ouvem é o próprio microfone.
+    const timer = setInterval(() => send({ raw: lv.raw, clean: lv.clean ?? lv.raw }), 100);
+    // Rede de segurança: se a interface sumir sem desligar, o medidor para sozinho em 10 min.
+    const limit = setTimeout(() => this.stopMeter(), 600000);
+    this.meterRun = { procs, timer, limit };
+    return { ok: true };
+  }
+
+  stopMeter() {
+    const m = this.meterRun;
+    if (!m) return;
+    this.meterRun = null;
+    clearInterval(m.timer);
+    clearTimeout(m.limit);
+    for (const p of m.procs) p.kill();
+  }
+
   stopAll() {
+    this.stopMeter();
     for (const cur of this.procs.values()) { this.restore(cur); cur.proc.kill(); }
     this.procs.clear();
   }

@@ -28,6 +28,12 @@ contextBridge.exposeInMainWorld('mhub', {
     state: (h) => ipcRenderer.invoke('audio:state', h),
     set: (h, cfg) => ipcRenderer.invoke('audio:set', h, cfg),
     sync: (list) => ipcRenderer.invoke('audio:sync', list),
+    // Comparar sem efeitos, testar os alto-falantes, gravar 5 s e ouvir, medidor do microfone.
+    bypass: (h, on) => ipcRenderer.invoke('audio:bypass', h, !!on),
+    test: (h) => ipcRenderer.invoke('audio:test', h),
+    record: (h) => ipcRenderer.invoke('audio:record', h),
+    meter: (h, on) => ipcRenderer.invoke('audio:meter', on ? h : null, !!on),
+    onLevel: (cb) => ipcRenderer.on('audio:level', (_e, lv) => cb(lv)),
   },
   // Notificação na área de trabalho. opts: { tag, silent, urgency }. Mesmo tag substitui a anterior;
   // tag 'dpi' é ignorada quando a preferência dpiNotify está desligada.
