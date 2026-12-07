@@ -1,6 +1,6 @@
 # Maintainer: Brayan Spagnol <brayanspagnol at users dot noreply dot github dot com>
 pkgname=openmhub
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc='Unofficial configurator for MCHOSE mice, keyboards and headsets (battery, DPI, lighting, macros, headset EQ)'
 arch=('any')
@@ -11,7 +11,7 @@ provides=('mhub-linux')
 conflicts=('mhub-linux')
 install=openmhub.install
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('f99060503d40b77bd2ec61e63e9e13464b7a36f8331be9594f40a079653dc76f')
+sha256sums=('99dcb39caf0d29a5d4db64f7ff15f11d55129616f2bee011525982f50e8f7716')
 
 package() {
   cd "OpenMHub-$pkgver"
