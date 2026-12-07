@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - A battery between 20% and 49% was described as "about half full".
+- Volume levelling reacts faster when loud sound follows a quiet passage (1 s window instead of 3 s).
+- Microphone levelling, alone or with clarity, no longer clips when you start talking after a pause.
 
 ## [0.5.0] - 2026-12-01
 
