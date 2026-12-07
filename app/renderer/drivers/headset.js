@@ -18,7 +18,7 @@ const BLK_MODELS = {
   'S9 PRO': { p8: false, lighting: true },
   'G9 PRO': { p8MinReceiver: 6, lighting: true },
   V9: { p8: false },
-  'V9 PRO': { p8MinReceiver: 8 },
+  'V9 PRO': { p8MinReceiver: 8, tested: true }, // bateria, versões e modo de som conferidos num V9 PRO (dongle 0012)
 };
 const MODELS = [
   { vid: 0x3837, pid: 0x6045, name: 'X9', family: 'blk', p8: true, lighting: true },

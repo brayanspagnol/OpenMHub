@@ -39,7 +39,8 @@ A aplicação está disponível em inglês, português do Brasil, espanhol e fra
 | Rato G3 V2 (cabo e recetor 2.4G) | 3837:418c, 3837:4245 | Completo |
 | Teclado UT98 / G98 V2 (dongle 2.4G e cabo) | 41e4:2004, 41e4:2203 | Completo |
 | Auscultadores X9 | 3837:6045 | Bateria e modo de som confirmados por um utilizador; luzes por testar |
-| Auscultadores G9 PRO, V9 PRO, S9 PRO, V9 (dongle partilhado) | 291d:385d | Por testar |
+| Auscultadores V9 PRO | 291d:385d | Bateria, firmware, modo de som e separador Áudio testados |
+| Auscultadores G9 PRO, S9 PRO, V9 (mesmo dongle do V9 PRO) | 291d:385d | Por testar |
 | Auscultadores V9 TURBO, V9 TURBO+ | 3837:600d, 3837:600a | Por testar |
 | Auscultadores V9 PRO 2, R9 | 3837:6011, 3837:6013 | Por testar |
 | Base de carregamento dos V9 TURBO+ (luzes) | 3837:6008 | Por testar |

@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- Headset microphone noise reduction now works without extra packages: when rnnoise (`noise-suppression-for-voice`) is not installed, OpenMHub uses the WebRTC filter that ships with PipeWire, which also handles microphone levelling. When both are available you can pick the engine.
+- Headset Audio tab: "Hold to compare" switches the sound to the headset without effects while you hold the button, "Test speakers" plays a short, quiet tone on each virtual 7.1 speaker, a live meter shows the microphone before and after cleaning with the background noise level, and "Record 5 s and play back" lets you hear your own microphone.
+
+### Changed
+
+- The headset Audio tab was redesigned: a status bar shows what is active, Sound and Microphone are separate views, the equalizer shows the resulting frequency curve and the automatic pre-gain while you drag the bands, presets are grouped into games and music, and the 7.1 surround card shows the virtual speakers around your head. Changing any sound effect turns the effects on.
+- The sound mode stored on the headset moved to the Audio tab, so headsets without other on-board settings no longer have a Settings tab.
+- The V9 PRO is now tested on real hardware: battery, firmware versions, sound mode and the Audio tab work.
+
+### Fixed
+
+- A battery between 20% and 49% was described as "about half full".
+
 ## [0.5.0] - 2026-12-01
 
 ### Added

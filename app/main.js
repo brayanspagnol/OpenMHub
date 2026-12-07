@@ -543,6 +543,13 @@ ipcMain.handle('audio:set', (_e, h, cfg) => audio.set(headsetArg(h), cfg && type
 ipcMain.handle('audio:sync', (_e, list) => audio.sync((Array.isArray(list) ? list : []).slice(0, 8).flatMap((h) => {
   try { return [headsetArg(h)]; } catch { return []; }
 })));
+ipcMain.handle('audio:bypass', (_e, h, on) => audio.bypass(headsetArg(h), !!on));
+ipcMain.handle('audio:test', (_e, h) => audio.testSpeakers(headsetArg(h)));
+ipcMain.handle('audio:record', (_e, h) => audio.recordBack(headsetArg(h)));
+// O medidor manda os níveis para a janela; a interface desliga quando a vista do microfone sai da tela.
+ipcMain.handle('audio:meter', (e, h, on) => (on
+  ? audio.meter(headsetArg(h), (lv) => { if (!e.sender.isDestroyed()) e.sender.send('audio:level', lv); })
+  : audio.stopMeter()));
 // Notificação vinda da interface (ex.: troca de DPI). tag 'dpi' respeita a preferência dpiNotify.
 ipcMain.on('notify', (_e, title, body, opts) => {
   const o = opts && typeof opts === 'object' ? opts : {};

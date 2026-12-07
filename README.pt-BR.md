@@ -39,7 +39,8 @@ O app está em inglês, português do Brasil, espanhol e francês.
 | Mouse G3 V2 (cabo e receptor 2.4G) | 3837:418c, 3837:4245 | Tudo |
 | Teclado UT98 / G98 V2 (dongle 2.4G e cabo) | 41e4:2004, 41e4:2203 | Tudo |
 | Headset X9 | 3837:6045 | Bateria e modo de som confirmados por um usuário; luzes não testadas |
-| Headsets G9 PRO, V9 PRO, S9 PRO, V9 (dongle compartilhado) | 291d:385d | Não testado |
+| Headset V9 PRO | 291d:385d | Bateria, firmware, modo de som e aba Áudio testados |
+| Headsets G9 PRO, S9 PRO, V9 (mesmo dongle do V9 PRO) | 291d:385d | Não testado |
 | Headsets V9 TURBO, V9 TURBO+ | 3837:600d, 3837:600a | Não testado |
 | Headsets V9 PRO 2, R9 | 3837:6011, 3837:6013 | Não testado |
 | Base de carregamento do V9 TURBO+ (luzes) | 3837:6008 | Não testado |
