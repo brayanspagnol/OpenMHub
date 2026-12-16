@@ -51,6 +51,8 @@ function fakeHeadset({ vendorId = 0x3837, productId = 0x600a, productName = 'MCH
 assert.ok(HeadsetDriver.match(0x3837, 0x600a));
 assert.ok(HeadsetDriver.match(0x291d, 0x385d));
 assert.ok(!HeadsetDriver.match(0x3837, 0x418c), 'the G3 V2 mouse is not a headset');
+assert.ok(HeadsetDriver.match(0x0d8c, 0x0343), 'V9 PRO by cable');
+assert.ok(!HeadsetDriver.match(0x0d8c, 0x0014), 'other C-Media sound cards are not headsets');
 
 const dev = fakeHeadset();
 const drv = new HeadsetDriver([dev]);

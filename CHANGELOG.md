@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- V9 PRO by USB cable (0d8c:0343, the headset's own C-Media chip): battery, charging, firmware and the Audio tab. The udev rule covers this one product ID only, since 0d8c is used by many C-Media sound cards. The sound mode stored on the headset is hidden over the cable, because the headset does not answer that command there.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added

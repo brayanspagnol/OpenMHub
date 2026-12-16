@@ -24,7 +24,7 @@ const SHOT = process.env.MHUB_SHOT;
 if (SHOT) app.setPath('userData', path.join(os.tmpdir(), 'mhub-linux-shot'));
 
 // Fabricantes USB dos aparelhos MCHOSE (YJX-CHIP e SINOWEALTH).
-const VENDORS = new Set([0x3837, 0x41e4, 0x291d]);
+const VENDORS = new Set([0x3837, 0x41e4, 0x291d, 0x0d8c]); // 0d8c: V9 PRO pelo cabo (a regra udev limita ao PID 0343)
 const ASSETS = path.join(__dirname, 'assets');
 const ICON = path.join(ASSETS, 'icon-256.png');
 

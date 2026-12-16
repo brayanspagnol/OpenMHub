@@ -5,3 +5,5 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3837", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="41e4", MODE="0660", TAG+="uaccess"
 # Dongle 2.4G dos headsets MCHOSE S9 PRO, G9 PRO, V9 e V9 PRO
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="291d", MODE="0660", TAG+="uaccess"
+# V9 PRO pelo cabo USB-C (chip C-Media do próprio fone). Só este PID: 0d8c é de qualquer placa de som C-Media.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0d8c", ATTRS{idProduct}=="0343", MODE="0660", TAG+="uaccess"

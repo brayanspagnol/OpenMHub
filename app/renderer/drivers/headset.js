@@ -23,6 +23,8 @@ const BLK_MODELS = {
 const MODELS = [
   { vid: 0x3837, pid: 0x6045, name: 'X9', family: 'blk', p8: true, lighting: true },
   { vid: 0x3837, pid: 0x8080, name: 'G9', family: 'blk', p8: false, wired: true },
+  // V9 PRO pelo cabo: o chip C-Media do fone aparece direto, com os mesmos relatórios 0x55/0xAA do dongle.
+  { vid: 0x0d8c, pid: 0x0343, name: 'V9 PRO', family: 'blk', p8: true, wired: true },
   { vid: 0x3837, pid: 0x600d, name: 'V9 TURBO', family: 'turbo' },
   { vid: 0x3837, pid: 0x600a, name: 'V9 TURBO+', family: 'turbo' },
   { vid: 0x3837, pid: 0x6011, name: 'V9 PRO 2', family: 'mc' },
@@ -91,7 +93,7 @@ export class HeadsetDriver extends HidDriver {
     const f = this.spec.family;
     return {
       battery: f === 'turbo' || f === 'mc' || (f === 'blk' && this.p8),
-      eqPreset: f === 'turbo' || (f === 'blk' && this.p8),
+      eqPreset: f === 'turbo' || (f === 'blk' && this.p8 && !this.spec.wired), // V9 PRO pelo cabo não responde ao 0x11
       onboardEq: f === 'mc',
       autoOff: f === 'turbo' ? 'turbo' : f === 'mc' ? 'mc' : null,
       prompt: f === 'turbo' || f === 'mc',
@@ -192,7 +194,9 @@ export class HeadsetDriver extends HidDriver {
   }
 
   batteryOf(b) {
-    return { battery: b[1], charging: b[2] === STATUS.charging, full: b[2] === STATUS.full };
+    // Pelo cabo a resposta do V9 PRO vem com status 0, mas o cabo carrega (o aviso espontâneo diz 3).
+    const cable = this.spec.wired && b[2] === 0 && b[1] < 100;
+    return { battery: b[1], charging: b[2] === STATUS.charging || cable, full: b[2] === STATUS.full };
   }
 
   async readSettings() {

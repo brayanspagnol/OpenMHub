@@ -40,7 +40,7 @@ L'application est disponible en anglais, en portugais du Brésil, en espagnol et
 | Souris A5 V3 (câble et récepteur 2.4G) | 3837:4022, 3837:100b, 3837:100a | DPI, taux d’interrogation, anti-rebond, veille et réassignation des boutons ; pas encore de macros ; récepteur 1K non testé |
 | Clavier UT98 / G98 V2 (dongle 2.4G et câble) | 41e4:2004, 41e4:2203 | Complet |
 | Casque X9 | 3837:6045 | Batterie et mode audio confirmés par un utilisateur ; éclairage non testé |
-| Casque V9 PRO | 291d:385d | Batterie, firmware, mode sonore et onglet Audio testés |
+| Casque V9 PRO | 291d:385d, 0d8c:0343 | Batterie, firmware, mode sonore et onglet Audio testés |
 | Casques G9 PRO, S9 PRO, V9 (même dongle que le V9 PRO) | 291d:385d | Non testé |
 | Casques V9 TURBO, V9 TURBO+ | 3837:600d, 3837:600a | Non testé |
 | Casques V9 PRO 2, R9 | 3837:6011, 3837:6013 | Non testé |
