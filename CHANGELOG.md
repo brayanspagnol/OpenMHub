@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-16
+
 ### Added
 
 - V9 PRO by USB cable (0d8c:0343, the headset's own C-Media chip): battery, charging, firmware and the Audio tab. The udev rule covers this one product ID only, since 0d8c is used by many C-Media sound cards. The sound mode stored on the headset is hidden over the cable, because the headset does not answer that command there.
@@ -181,7 +183,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.5.0...v0.6.0
