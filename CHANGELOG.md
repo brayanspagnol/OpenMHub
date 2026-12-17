@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-17
+
 ### Fixed
 
 - V9 PRO by USB cable: the battery no longer shows a frozen 20%. Over the cable the headset always reports 20% even when full, so the app now shows only what the headset's own status says: charging, or full once it finishes.
@@ -187,7 +189,8 @@ First public release.
 - Tray icon, low-battery and full-charge notifications, DPI and lock-key notifications, start with the system.
 - Graphical installer (`MHUB-Linux-Installer.run`), Arch package, and a udev rule so the app runs without root.
 
-[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.1...v0.8.2
 [0.8.1]: https://github.com/brayanspagnol/OpenMHub/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/brayanspagnol/OpenMHub/compare/v0.6.0...v0.7.0
