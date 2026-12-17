@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- V9 PRO by USB cable: the battery no longer shows a frozen 20%. Over the cable the headset always reports 20% even when full, so the app now shows only what the headset's own status says: charging, or full once it finishes.
+
 ## [0.8.1] - 2026-12-16
 
 ### Added

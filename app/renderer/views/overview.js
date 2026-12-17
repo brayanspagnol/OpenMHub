@@ -12,8 +12,8 @@ const R = 54;
 const CIRC = 2 * Math.PI * R;
 
 function batteryState(st) {
-  if (st.battery == null) return ['', t('ov.noBattery')];
   if (st.charging) return st.battery >= 100 ? ['ok', t('ov.full')] : ['charging', t('ov.chargingCable')];
+  if (st.battery == null) return ['', t('ov.noBattery')];
   if (st.battery < 20) return ['low', t('ov.low')];
   if (st.battery < 50) return ['mid', t('ov.mid')];
   return ['ok', t('ov.good')];
